@@ -3,9 +3,10 @@ import json
 import logging
 import os
 import random
+from collections import deque
 from datetime import datetime
 from pathlib import Path
-from typing import Dict, Set
+from typing import Deque, Dict, Set
 
 from aiohttp import web
 from paho.mqtt import client as mqtt_client
@@ -82,6 +83,7 @@ current_values: Dict[str, str] = {
 }
 
 last_alert_sent: str = ''
+value_logs: Deque[Dict[str, str]] = deque(maxlen=500)
 websocket_connections: Set[web.WebSocketResponse] = set()
 mqtt_client_instance = None
 main_loop: asyncio.AbstractEventLoop = None
@@ -112,12 +114,20 @@ def on_mqtt_message(client, userdata, msg):
 
         if topic in MQTT_TOPICS:
             feed_name = MQTT_TOPICS[topic]
+            timestamp = datetime.now().isoformat()
             current_values[feed_name] = value
+            value_logs.append({
+                'timestamp': timestamp,
+                'topic': topic,
+                'feed': feed_name,
+                'value': value,
+            })
+            logger.info(f'MQTT [{feed_name}] ({topic}): {value}')
 
             message = json.dumps({
                 'topic': feed_name,
                 'value': value,
-                'timestamp': datetime.now().isoformat()
+                'timestamp': timestamp
             })
 
             broadcast_to_websockets(message)
@@ -175,6 +185,24 @@ def broadcast_to_websockets(message: str):
 
 async def health_handler(request: web.Request) -> web.Response:
     return web.Response(text='OK', content_type='text/plain')
+
+
+async def logs_handler(request: web.Request) -> web.Response:
+    entries = list(reversed(value_logs))
+    limit_param = request.query.get('limit')
+    if limit_param is not None:
+        try:
+            limit = max(0, int(limit_param))
+            entries = entries[:limit]
+        except ValueError:
+            return web.json_response({'error': 'Invalid limit parameter'}, status=400)
+
+    return web.json_response({
+        'mqtt_connected': bool(mqtt_client_instance and mqtt_client_instance.is_connected()),
+        'current_values': dict(current_values),
+        'count': len(entries),
+        'logs': entries,
+    })
 
 
 async def index_handler(request: web.Request) -> web.Response:
@@ -248,6 +276,7 @@ def create_app() -> web.Application:
     app.router.add_get('/', index_handler)
     app.router.add_get('/index.html', index_handler)
     app.router.add_get('/health', health_handler)
+    app.router.add_get('/api/logs', logs_handler)
     app.router.add_get('/ws', websocket_handler)
 
     scripts_dir = BASE_DIR / 'scripts'
