@@ -2,6 +2,7 @@ import asyncio
 import json
 import logging
 import os
+import random
 from datetime import datetime
 from pathlib import Path
 from typing import Dict, Set
@@ -13,14 +14,34 @@ import africastalking
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
-PORT = int(os.environ.get('PORT', 8765))
 BASE_DIR = Path(__file__).resolve().parent.parent
 
+
+def _load_env_file(env_path: Path) -> None:
+    """Load key=value pairs from a .env file into os.environ without overwriting existing vars."""
+    if not env_path.is_file():
+        return
+    for raw_line in env_path.read_text(encoding='utf-8').splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith('#') or '=' not in line:
+            continue
+        key, value = line.split('=', 1)
+        key = key.strip()
+        value = value.strip().strip('"').strip("'")
+        if key and key not in os.environ:
+            os.environ[key] = value
+
+
+_load_env_file(BASE_DIR / '.env')
+
+PORT = int(os.environ.get('PORT', 8765))
+
 AIO_USERNAME = os.environ.get('AIO_USERNAME', 'ironman_arcreactor')
-AIO_KEY = os.environ.get('AIO_KEY', 'aio_hbXi45gFx1q4kuIGBOQUhMdn4k6k')
-MQTT_SERVER = 'io.adafruit.com'
-MQTT_PORT = 1883
-MQTT_CLIENT_ID = f'kilimofly_{id(object())}'
+AIO_KEY = os.environ.get('AIO_KEY', '')
+MQTT_SERVER = os.environ.get('MQTT_SERVER', 'io.adafruit.com')
+MQTT_PORT = int(os.environ.get('MQTT_PORT', 1883))
+MQTT_CLIENT_ID = str(random.randint(10000, 999999))
+MQTT_KEEPALIVE_S = int(os.environ.get('MQTT_KEEPALIVE_S', 60))
 
 AFRICASTALKING_API_KEY = os.environ.get('AFRICASTALKING_API_KEY', '')
 AFRICASTALKING_USERNAME = os.environ.get('AFRICASTALKING_USERNAME', '')
@@ -33,12 +54,18 @@ if AFRICASTALKING_API_KEY and AFRICASTALKING_USERNAME:
     except Exception as e:
         logger.warning(f'Failed to initialize Africa Talking: {e}')
 
+MOISTURE_TOPIC = f'{AIO_USERNAME}/feeds/kilimofly-moisture'
+TEMPERATURE_TOPIC = f'{AIO_USERNAME}/feeds/home-temperature'
+ALERTS_TOPIC = f'{AIO_USERNAME}/feeds/space-state'
+PUMP_TOPIC = f'{AIO_USERNAME}/feeds/kilimofly-pump'
+HEATER_TOPIC = f'{AIO_USERNAME}/feeds/kilimofly-heater'
+
 MQTT_TOPICS = {
-    f'{AIO_USERNAME}/feeds/kilimofly-moisture': 'moisture',
-    f'{AIO_USERNAME}/feeds/home-temperature': 'temperature',
-    f'{AIO_USERNAME}/feeds/space-state': 'alerts',
-    f'{AIO_USERNAME}/feeds/kilimofly-pump': 'pump',
-    f'{AIO_USERNAME}/feeds/kilimofly-heater': 'heater',
+    MOISTURE_TOPIC: 'moisture',
+    TEMPERATURE_TOPIC: 'temperature',
+    ALERTS_TOPIC: 'alerts',
+    PUMP_TOPIC: 'pump',
+    HEATER_TOPIC: 'heater',
 }
 
 MOISTURE_MIN = 60.0
@@ -187,10 +214,13 @@ async def on_startup(app: web.Application):
     global main_loop, mqtt_client_instance
     main_loop = asyncio.get_running_loop()
 
+    if not AIO_KEY:
+        logger.warning('AIO_KEY is not set; MQTT broker authentication may fail')
+
     mqtt_client_instance = get_mqtt_client()
     try:
         logger.info('Connecting to MQTT broker...')
-        mqtt_client_instance.connect(MQTT_SERVER, MQTT_PORT, 60)
+        mqtt_client_instance.connect(MQTT_SERVER, MQTT_PORT, MQTT_KEEPALIVE_S)
         mqtt_client_instance.loop_start()
     except Exception as e:
         logger.error(f'Failed to connect to MQTT broker: {e}')
