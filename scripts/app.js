@@ -1,0 +1,1085 @@
+import {
+    animateGauge,
+    easeInOutCubic,
+    easeOutBackSubtle,
+    easeOutCubic,
+    initMoistureRain,
+    spinElementOnce,
+    toggleThemeWithWipe,
+    triggerDigitTick,
+    triggerPacketPulse,
+    triggerPeakPop,
+    updateMoistureAtmosphere,
+    updateTempAtmosphere,
+} from './animations.js';
+import {
+    computeRateOfChange,
+    initGaugeScales,
+    renderSparkline,
+    updateGaugeThresholdGeometry,
+} from './gauges.js';
+
+const wsProtocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+const wsHost = (window.location.protocol === 'file:' || !window.location.host) ? 'localhost:8765' : window.location.host;
+const WS_URL = `${wsProtocol}//${wsHost}/ws`;
+
+let ws = null;
+let reconnectAttempts = 0;
+const maxReconnectAttempts = 20;
+
+let currentMoistureAngle = -130;
+let currentTempAngle = -90;
+let isConnected = false;
+let hasLiveMoisture = false;
+let hasLiveTemp = false;
+let splashDone = false;
+let diagnosticStarted = false;
+let diagnosticCancelled = false;
+
+let thresholds = {
+    profile: 'vegetative',
+    moisture_min: 60,
+    moisture_max: 70,
+    temp_min: 27,
+    temp_max: 33,
+};
+
+let moistureMin = null;
+let moistureMax = null;
+let tempMin = null;
+let tempMax = null;
+let lastMoistureVal = null;
+let lastTempVal = null;
+let lastPumpState = 'OFF';
+let lastHeaterState = 'OFF';
+let lastAlertState = 'OK';
+let lastTelemetryAt = null;
+
+// Session & runtime tracking
+const sessionStartMs = Date.now();
+let moistureSamples = [];
+let tempSamples = [];
+let moistureZoneTicks = { opt: 0, total: 0 };
+let tempZoneTicks = { opt: 0, total: 0 };
+
+const actuatorStats = {
+    pump: { onSince: null, totalMs: 0, cycles: 0 },
+    heater: { onSince: null, totalMs: 0, cycles: 0 },
+};
+
+let audioEnabled = false;
+let notifyEnabled = false;
+let audioCtx = null;
+const telemetryLog = [];
+const incidents = [];
+
+// Playback state
+let isPlaybackMode = false;
+let playbackTimer = null;
+let pendingOverride = null;
+
+const el = {
+    moistureCard: document.getElementById('moistureCard'),
+    moistureValue: document.getElementById('moistureValue'),
+    moistureNumBox: document.getElementById('moistureNumBox'),
+    moisturePointer: document.getElementById('moisturePointer'),
+    moistureZonePill: document.getElementById('moistureZonePill'),
+    moistureMinMarker: document.getElementById('moistureMinMarker'),
+    moistureMaxMarker: document.getElementById('moistureMaxMarker'),
+    resetMoisturePeaks: document.getElementById('resetMoisturePeaks'),
+    moisturePeakText: document.getElementById('moisturePeakText'),
+    moistureBugMin: document.getElementById('moistureBugMin'),
+    moistureBugMax: document.getElementById('moistureBugMax'),
+    moistureRocChip: document.getElementById('moistureRocChip'),
+    moistureZoneTimeChip: document.getElementById('moistureZoneTimeChip'),
+
+    temperatureCard: document.getElementById('temperatureCard'),
+    temperatureValue: document.getElementById('temperatureValue'),
+    tempNumBox: document.getElementById('tempNumBox'),
+    temperaturePointer: document.getElementById('temperaturePointer'),
+    tempZonePill: document.getElementById('tempZonePill'),
+    tempMinMarker: document.getElementById('tempMinMarker'),
+    tempMaxMarker: document.getElementById('tempMaxMarker'),
+    resetTempPeaks: document.getElementById('resetTempPeaks'),
+    tempPeakText: document.getElementById('tempPeakText'),
+    tempBugMin: document.getElementById('tempBugMin'),
+    tempBugMax: document.getElementById('tempBugMax'),
+    tempRocChip: document.getElementById('tempRocChip'),
+    tempZoneTimeChip: document.getElementById('tempZoneTimeChip'),
+
+    pumpCard: document.getElementById('pumpCard'),
+    pumpBadge: document.getElementById('pumpBadge'),
+    pumpRuntime: document.getElementById('pumpRuntime'),
+    pumpOverrideBtn: document.getElementById('pumpOverrideBtn'),
+
+    heaterCard: document.getElementById('heaterCard'),
+    heaterBadge: document.getElementById('heaterBadge'),
+    heaterRuntime: document.getElementById('heaterRuntime'),
+    heaterOverrideBtn: document.getElementById('heaterOverrideBtn'),
+
+    sessionStability: document.getElementById('sessionStability'),
+    sessionUptime: document.getElementById('sessionUptime'),
+    activeProfileBtn: document.getElementById('activeProfileBtn'),
+    activeProfileLabel: document.getElementById('activeProfileLabel'),
+
+    alertsCard: document.getElementById('alertsCard'),
+    alertBadge: document.getElementById('alertBadge'),
+    alertText: document.getElementById('alertText'),
+    alertsIcon: document.getElementById('alertsIcon'),
+    telemetryTimestamp: document.getElementById('telemetryTimestamp'),
+
+    liveTag: document.getElementById('liveTag'),
+    connectionDot: document.getElementById('connectionDot'),
+    connectionText: document.getElementById('connectionText'),
+
+    notifyToggle: document.getElementById('notifyToggle'),
+    notifyIcon: document.getElementById('notifyIcon'),
+    audioToggle: document.getElementById('audioToggle'),
+    audioIcon: document.getElementById('audioIcon'),
+    themeToggle: document.getElementById('themeToggle'),
+    themeIcon: document.getElementById('themeIcon'),
+    exportCsvBtn: document.getElementById('exportCsvBtn'),
+    exportBtn: document.getElementById('exportBtn'),
+    loadingOverlay: document.getElementById('loadingOverlay'),
+    dashboard: document.getElementById('dashboard'),
+    exportWatermark: document.getElementById('exportWatermark'),
+
+    drawerBackdrop: document.getElementById('drawerBackdrop'),
+    settingsToggle: document.getElementById('settingsToggle'),
+    settingsDrawer: document.getElementById('settingsDrawer'),
+    closeSettingsDrawer: document.getElementById('closeSettingsDrawer'),
+    profileGrid: document.getElementById('profileGrid'),
+    inputMoistureMin: document.getElementById('inputMoistureMin'),
+    inputMoistureMax: document.getElementById('inputMoistureMax'),
+    inputTempMin: document.getElementById('inputTempMin'),
+    inputTempMax: document.getElementById('inputTempMax'),
+    saveThresholdsBtn: document.getElementById('saveThresholdsBtn'),
+    thresholdStatusMsg: document.getElementById('thresholdStatusMsg'),
+
+    incidentsToggle: document.getElementById('incidentsToggle'),
+    incidentsDrawer: document.getElementById('incidentsDrawer'),
+    closeIncidentsDrawer: document.getElementById('closeIncidentsDrawer'),
+    incidentsList: document.getElementById('incidentsList'),
+
+    overrideModal: document.getElementById('overrideModal'),
+    overrideModalTitle: document.getElementById('overrideModalTitle'),
+    overrideModalDesc: document.getElementById('overrideModalDesc'),
+    overrideStatusMsg: document.getElementById('overrideStatusMsg'),
+    cancelOverrideBtn: document.getElementById('cancelOverrideBtn'),
+    confirmOverrideBtn: document.getElementById('confirmOverrideBtn'),
+
+    playbackToggle: document.getElementById('playbackToggle'),
+    playbackBar: document.getElementById('playbackBar'),
+    playbackPlayBtn: document.getElementById('playbackPlayBtn'),
+    playbackPlayIcon: document.getElementById('playbackPlayIcon'),
+    playbackSlider: document.getElementById('playbackSlider'),
+    playbackTime: document.getElementById('playbackTime'),
+    playbackExitBtn: document.getElementById('playbackExitBtn'),
+};
+
+// Theme management with View Transitions circular wipe
+function initTheme() {
+    const savedTheme = localStorage.getItem('kilimofly-theme') || 'light';
+    document.documentElement.setAttribute('data-theme', savedTheme);
+    el.themeIcon.className = savedTheme === 'dark' ? 'ph-bold ph-moon' : 'ph-bold ph-sun';
+}
+
+el.themeToggle.addEventListener('click', () => {
+    toggleThemeWithWipe(el.themeToggle, () => {
+        const currentTheme = document.documentElement.getAttribute('data-theme');
+        const newTheme = currentTheme === 'dark' ? 'light' : 'dark';
+        document.documentElement.setAttribute('data-theme', newTheme);
+        localStorage.setItem('kilimofly-theme', newTheme);
+        el.themeIcon.className = newTheme === 'dark' ? 'ph-bold ph-moon' : 'ph-bold ph-sun';
+    });
+});
+
+// Notifications & Audio Chime
+el.notifyToggle.addEventListener('click', async () => {
+    if (!('Notification' in window)) return;
+    if (!notifyEnabled) {
+        const perm = await Notification.requestPermission();
+        if (perm === 'granted') {
+            notifyEnabled = true;
+            el.notifyIcon.className = 'ph-bold ph-bell-ringing';
+            el.notifyToggle.title = 'Browser alerts enabled';
+        }
+    } else {
+        notifyEnabled = false;
+        el.notifyIcon.className = 'ph-bold ph-bell-slash';
+        el.notifyToggle.title = 'Toggle browser push alerts';
+    }
+});
+
+function sendBrowserAlert(title, body) {
+    if (!notifyEnabled || !('Notification' in window) || Notification.permission !== 'granted') return;
+    try {
+        new Notification(title, { body, icon: 'assets/flame.png' });
+    } catch (_) {}
+}
+
+function playCautionChime(isUrgent) {
+    if (!audioEnabled) return;
+    try {
+        if (!audioCtx) {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (!AudioCtx) return;
+            audioCtx = new AudioCtx();
+        }
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+
+        const now = audioCtx.currentTime;
+        const freqs = isUrgent ? [880, 660, 880] : [660, 520];
+        freqs.forEach((freq, idx) => {
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(freq, now + idx * 0.14);
+            gain.gain.setValueAtTime(0.001, now + idx * 0.14);
+            gain.gain.exponentialRampToValueAtTime(0.06, now + idx * 0.14 + 0.02);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.14 + 0.12);
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start(now + idx * 0.14);
+            osc.stop(now + idx * 0.14 + 0.13);
+        });
+    } catch (e) {
+        console.debug('Audio chime unavailable:', e);
+    }
+}
+
+el.audioToggle.addEventListener('click', () => {
+    audioEnabled = !audioEnabled;
+    el.audioIcon.className = audioEnabled ? 'ph-bold ph-speaker-high' : 'ph-bold ph-speaker-slash';
+    el.audioToggle.title = audioEnabled ? 'Caution chime enabled' : 'Toggle caution chime (muted)';
+});
+
+// Checkmark feedback helper
+function flashButtonSuccess(btn, label) {
+    const orig = btn.innerHTML;
+    btn.innerHTML = `<i class="ph-bold ph-check"></i><span>${label}</span>`;
+    setTimeout(() => { btn.innerHTML = orig; }, 1400);
+}
+
+// Export CSV
+el.exportCsvBtn.addEventListener('click', () => {
+    if (!telemetryLog.length) {
+        alert('No live telemetry recorded in this session yet.');
+        return;
+    }
+    const header = 'timestamp,moisture_pct,temperature_c,pump,heater,alerts\n';
+    const rows = telemetryLog.map(r =>
+        `${r.timestamp},${r.moisture ?? ''},${r.temperature ?? ''},${r.pump},${r.heater},"${String(r.alerts).replace(/"/g, '""')}"`
+    ).join('\n');
+    const blob = new Blob([header + rows], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    const ts = new Date().toISOString().slice(0, 19).replace(/[:-]/g, '').replace('T', '_');
+    link.href = url;
+    link.download = `KilimoFly-Session-${ts}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+    flashButtonSuccess(el.exportCsvBtn, 'Saved');
+});
+
+// Clean PNG Export with .exporting watermark
+el.exportBtn.addEventListener('click', async () => {
+    el.exportBtn.disabled = true;
+    const nowStr = new Date().toLocaleString();
+    el.exportWatermark.textContent = `Kilimo Fly • ${nowStr} • Profile: ${el.activeProfileLabel.textContent} • ${el.connectionText.textContent}`;
+    el.dashboard.classList.add('exporting');
+
+    try {
+        const canvas = await html2canvas(el.dashboard, {
+            backgroundColor: getComputedStyle(document.documentElement).getPropertyValue('--bg-page').trim(),
+            scale: 2,
+            useCORS: true,
+            logging: false,
+        });
+        const link = document.createElement('a');
+        const ts = new Date().toISOString().slice(0, 19).replace(/[:-]/g, '').replace('T', '_');
+        link.download = `KilimoFly-Snapshot-${ts}.png`;
+        link.href = canvas.toDataURL('image/png');
+        link.click();
+        flashButtonSuccess(el.exportBtn, 'Saved');
+    } catch (err) {
+        console.error('Export error:', err);
+    } finally {
+        el.dashboard.classList.remove('exporting');
+        el.exportBtn.disabled = false;
+    }
+});
+
+// Drawers & Modals
+function closeAllDrawers() {
+    el.drawerBackdrop.classList.remove('open');
+    el.settingsDrawer.classList.remove('open');
+    el.incidentsDrawer.classList.remove('open');
+    el.overrideModal.classList.remove('open');
+}
+
+el.drawerBackdrop.addEventListener('click', closeAllDrawers);
+el.closeSettingsDrawer.addEventListener('click', closeAllDrawers);
+el.closeIncidentsDrawer.addEventListener('click', closeAllDrawers);
+el.cancelOverrideBtn.addEventListener('click', closeAllDrawers);
+
+function openSettingsDrawer() {
+    closeAllDrawers();
+    el.drawerBackdrop.classList.add('open');
+    el.settingsDrawer.classList.add('open');
+}
+
+el.settingsToggle.addEventListener('click', openSettingsDrawer);
+el.activeProfileBtn.addEventListener('click', openSettingsDrawer);
+
+el.incidentsToggle.addEventListener('click', () => {
+    closeAllDrawers();
+    el.drawerBackdrop.classList.add('open');
+    el.incidentsDrawer.classList.add('open');
+});
+
+// Crop Profiles & Threshold Sync
+function applyThresholdsUI(cfg) {
+    thresholds = { ...thresholds, ...cfg };
+    updateGaugeThresholdGeometry(thresholds);
+
+    el.inputMoistureMin.value = thresholds.moisture_min;
+    el.inputMoistureMax.value = thresholds.moisture_max;
+    el.inputTempMin.value = thresholds.temp_min;
+    el.inputTempMax.value = thresholds.temp_max;
+
+    const profileNames = {
+        vegetative: 'Vegetative',
+        seedling: 'Seedling',
+        flowering: 'Flowering',
+        mushroom: 'Mushroom House',
+        custom: 'Custom',
+    };
+    el.activeProfileLabel.textContent = profileNames[thresholds.profile] || 'Custom';
+
+    el.profileGrid.querySelectorAll('.profile-chip').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.profile === thresholds.profile);
+    });
+
+    if (lastMoistureVal !== null) evaluateMoistureZone(lastMoistureVal);
+    if (lastTempVal !== null) evaluateTempZone(lastTempVal);
+}
+
+el.profileGrid.addEventListener('click', async (e) => {
+    const chip = e.target.closest('.profile-chip');
+    if (!chip) return;
+    const profile = chip.dataset.profile;
+    try {
+        const res = await fetch('/api/config', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ profile }),
+        });
+        const data = await res.json();
+        if (res.ok && data.thresholds) {
+            applyThresholdsUI(data.thresholds);
+            el.thresholdStatusMsg.textContent = `Applied ${el.activeProfileLabel.textContent} profile.`;
+        }
+    } catch (err) {
+        el.thresholdStatusMsg.textContent = 'Failed to sync profile with server.';
+    }
+});
+
+el.saveThresholdsBtn.addEventListener('click', async () => {
+    const payload = {
+        profile: 'custom',
+        moisture_min: parseFloat(el.inputMoistureMin.value),
+        moisture_max: parseFloat(el.inputMoistureMax.value),
+        temp_min: parseFloat(el.inputTempMin.value),
+        temp_max: parseFloat(el.inputTempMax.value),
+    };
+    try {
+        const res = await fetch('/api/config', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+        });
+        const data = await res.json();
+        if (res.ok && data.thresholds) {
+            applyThresholdsUI(data.thresholds);
+            el.thresholdStatusMsg.textContent = 'Thresholds synced across dashboard & alerts.';
+        } else {
+            el.thresholdStatusMsg.textContent = data.error || 'Invalid threshold bounds.';
+        }
+    } catch (err) {
+        el.thresholdStatusMsg.textContent = 'Error saving thresholds.';
+    }
+});
+
+// Guarded Manual Actuator Override
+function openOverrideModal(target) {
+    const current = target === 'pump' ? lastPumpState : lastHeaterState;
+    const next = current === 'ON' ? 'OFF' : 'ON';
+    pendingOverride = { actuator: target, state: next };
+    const label = target === 'pump' ? 'Water Pump' : 'Canopy Heater';
+    el.overrideModalTitle.textContent = `${label} Override`;
+    el.overrideModalDesc.textContent = `Publish manual command to turn ${label} ${next}? Hardware controller automation may resume on next sensor cycle.`;
+    el.overrideStatusMsg.style.display = 'none';
+    closeAllDrawers();
+    el.drawerBackdrop.classList.add('open');
+    el.overrideModal.classList.add('open');
+}
+
+el.pumpOverrideBtn.addEventListener('click', () => openOverrideModal('pump'));
+el.heaterOverrideBtn.addEventListener('click', () => openOverrideModal('heater'));
+
+el.confirmOverrideBtn.addEventListener('click', async () => {
+    if (!pendingOverride) return;
+    el.confirmOverrideBtn.disabled = true;
+    try {
+        const res = await fetch('/api/actuator', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(pendingOverride),
+        });
+        const data = await res.json();
+        if (res.ok) {
+            closeAllDrawers();
+        } else {
+            el.overrideStatusMsg.textContent = data.message || data.error || 'Override unavailable.';
+            el.overrideStatusMsg.style.display = 'block';
+        }
+    } catch (err) {
+        el.overrideStatusMsg.textContent = 'Network error dispatching override.';
+        el.overrideStatusMsg.style.display = 'block';
+    } finally {
+        el.confirmOverrideBtn.disabled = false;
+    }
+});
+
+// Incidents List Rendering
+function renderIncidents() {
+    if (!incidents.length) {
+        el.incidentsList.innerHTML = '<div style="font-size:13px;color:var(--text-muted);">No incidents recorded yet.</div>';
+        return;
+    }
+    el.incidentsList.innerHTML = incidents.slice(0, 40).map(item => {
+        const ts = new Date(item.timestamp).toLocaleTimeString([], { hour12: false });
+        const smsBadge = item.sms_sent ? 'SMS Sent' : 'Logged';
+        const isOk = item.state === 'OK';
+        const color = isOk ? 'var(--primary)' : 'var(--temp-hot)';
+        return `
+            <div class="incident-item">
+                <div class="incident-top">
+                    <span style="color:${color};">${item.state}</span>
+                    <span style="font-size:11px;color:var(--text-muted);">${smsBadge}</span>
+                </div>
+                <div class="incident-meta">
+                    <span>${ts}</span>
+                    <span>M: ${item.moisture}% • T: ${item.temperature}°C</span>
+                </div>
+            </div>
+        `;
+    }).join('');
+}
+
+// Peaks & Reset
+function updateMoisturePeaks(clamped) {
+    let changed = false;
+    if (moistureMin === null || clamped < moistureMin) {
+        moistureMin = clamped;
+        changed = true;
+        triggerPeakPop(el.moistureMinMarker);
+    }
+    if (moistureMax === null || clamped > moistureMax) {
+        moistureMax = clamped;
+        changed = true;
+        triggerPeakPop(el.moistureMaxMarker);
+    }
+    const minAngle = -130 + (moistureMin / 100) * 260;
+    const maxAngle = -130 + (moistureMax / 100) * 260;
+    el.moistureMinMarker.setAttribute('transform', `rotate(${minAngle})`);
+    el.moistureMaxMarker.setAttribute('transform', `rotate(${maxAngle})`);
+    el.moistureMinMarker.style.display = 'block';
+    el.moistureMaxMarker.style.display = 'block';
+    if (changed) {
+        el.moisturePeakText.textContent = `${moistureMin.toFixed(0)}–${moistureMax.toFixed(0)}%`;
+        el.resetMoisturePeaks.style.display = 'inline-flex';
+    }
+}
+
+function updateTempPeaks(clamped) {
+    let changed = false;
+    if (tempMin === null || clamped < tempMin) {
+        tempMin = clamped;
+        changed = true;
+        triggerPeakPop(el.tempMinMarker);
+    }
+    if (tempMax === null || clamped > tempMax) {
+        tempMax = clamped;
+        changed = true;
+        triggerPeakPop(el.tempMaxMarker);
+    }
+    const minAngle = -90 + ((tempMin - 20) / 20) * 180;
+    const maxAngle = -90 + ((tempMax - 20) / 20) * 180;
+    el.tempMinMarker.setAttribute('transform', `rotate(${minAngle})`);
+    el.tempMaxMarker.setAttribute('transform', `rotate(${maxAngle})`);
+    el.tempMinMarker.style.display = 'block';
+    el.tempMaxMarker.style.display = 'block';
+    if (changed) {
+        el.tempPeakText.textContent = `${tempMin.toFixed(1)}–${tempMax.toFixed(1)}°`;
+        el.resetTempPeaks.style.display = 'inline-flex';
+    }
+}
+
+el.resetMoisturePeaks.addEventListener('click', () => {
+    spinElementOnce(el.resetMoisturePeaks);
+    moistureMin = lastMoistureVal;
+    moistureMax = lastMoistureVal;
+    if (lastMoistureVal !== null) updateMoisturePeaks(lastMoistureVal);
+});
+
+el.resetTempPeaks.addEventListener('click', () => {
+    spinElementOnce(el.resetTempPeaks);
+    tempMin = lastTempVal;
+    tempMax = lastTempVal;
+    if (lastTempVal !== null) updateTempPeaks(lastTempVal);
+});
+
+// Zone Evaluations & Dynamic Framing
+function evaluateMoistureZone(clamped) {
+    el.moistureCard.classList.remove('zone-optimal-glow', 'zone-warn-glow', 'zone-alert-glow');
+    const inOpt = clamped >= thresholds.moisture_min && clamped <= thresholds.moisture_max;
+    el.moistureBugMin?.classList.toggle('locked', inOpt);
+    el.moistureBugMax?.classList.toggle('locked', inOpt);
+
+    if (clamped < thresholds.moisture_min) {
+        el.moistureZonePill.className = 'status-pill warn';
+        el.moistureZonePill.textContent = 'Low Moisture';
+        el.moistureCard.classList.add('zone-warn-glow');
+    } else if (clamped <= thresholds.moisture_max) {
+        el.moistureZonePill.className = 'status-pill optimal';
+        el.moistureZonePill.textContent = 'Optimal Range';
+        el.moistureCard.classList.add('zone-optimal-glow');
+    } else {
+        el.moistureZonePill.className = 'status-pill alert';
+        el.moistureZonePill.textContent = 'High Moisture';
+        el.moistureCard.classList.add('zone-alert-glow');
+    }
+}
+
+function evaluateTempZone(clamped) {
+    el.temperatureCard.classList.remove('zone-optimal-glow', 'zone-cold-glow', 'zone-alert-glow');
+    const inOpt = clamped >= thresholds.temp_min && clamped <= thresholds.temp_max;
+    el.tempBugMin?.classList.toggle('locked', inOpt);
+    el.tempBugMax?.classList.toggle('locked', inOpt);
+
+    if (clamped < thresholds.temp_min) {
+        el.tempZonePill.className = 'status-pill cold';
+        el.tempZonePill.textContent = 'Cool';
+        el.temperatureCard.classList.add('zone-cold-glow');
+    } else if (clamped <= thresholds.temp_max) {
+        el.tempZonePill.className = 'status-pill optimal';
+        el.tempZonePill.textContent = 'Optimal Range';
+        el.temperatureCard.classList.add('zone-optimal-glow');
+    } else {
+        el.tempZonePill.className = 'status-pill alert';
+        el.tempZonePill.textContent = 'High Heat';
+        el.temperatureCard.classList.add('zone-alert-glow');
+    }
+}
+
+function updateStabilitySummary() {
+    const total = moistureZoneTicks.total + tempZoneTicks.total;
+    if (!total) return;
+    const opt = moistureZoneTicks.opt + tempZoneTicks.opt;
+    el.sessionStability.textContent = `${Math.round((opt / total) * 100)}%`;
+}
+
+// Gauge Updaters
+function updateMoisture(value, fromPlayback = false) {
+    const val = parseFloat(value);
+    if (isNaN(val)) return;
+    hasLiveMoisture = true;
+    diagnosticCancelled = true;
+    const clamped = Math.max(0, Math.min(100, val));
+    lastMoistureVal = clamped;
+
+    el.moistureValue.textContent = clamped.toFixed(1);
+    triggerDigitTick(el.moistureNumBox);
+
+    const targetAngle = -130 + (clamped / 100) * 260;
+    animateGauge(
+        'moisture',
+        currentMoistureAngle,
+        targetAngle,
+        clamped,
+        clamped,
+        fromPlayback ? 260 : 920,
+        fromPlayback ? easeOutCubic : easeOutBackSubtle,
+        (angle) => {
+            currentMoistureAngle = angle;
+            el.moisturePointer.setAttribute('transform', `rotate(${angle})`);
+        }
+    );
+
+    updateMoistureAtmosphere(el.moistureCard, clamped, lastPumpState, thresholds.moisture_min, thresholds.moisture_max);
+    updateMoisturePeaks(clamped);
+    evaluateMoistureZone(clamped);
+
+    if (!fromPlayback) {
+        moistureSamples.push({ t: Date.now(), v: clamped });
+        if (moistureSamples.length > 80) moistureSamples.shift();
+        renderSparkline('moistureSparkPath', 'moistureSparkArea', moistureSamples, 0, 100);
+        const roc = computeRateOfChange(moistureSamples, '%');
+        el.moistureRocChip.textContent = roc.text;
+        el.moistureRocChip.className = `metric-chip ${roc.cls}`;
+
+        moistureZoneTicks.total++;
+        if (clamped >= thresholds.moisture_min && clamped <= thresholds.moisture_max) moistureZoneTicks.opt++;
+        el.moistureZoneTimeChip.textContent = `Opt ${Math.round((moistureZoneTicks.opt / moistureZoneTicks.total) * 100)}%`;
+        updateStabilitySummary();
+    }
+}
+
+function updateTemperature(value, fromPlayback = false) {
+    const val = parseFloat(value);
+    if (isNaN(val)) return;
+    hasLiveTemp = true;
+    diagnosticCancelled = true;
+    const clamped = Math.max(20, Math.min(40, val));
+    lastTempVal = clamped;
+
+    el.temperatureValue.textContent = clamped.toFixed(1);
+    triggerDigitTick(el.tempNumBox);
+
+    const targetAngle = -90 + ((clamped - 20) / 20) * 180;
+    animateGauge(
+        'temperature',
+        currentTempAngle,
+        targetAngle,
+        clamped,
+        clamped,
+        fromPlayback ? 260 : 920,
+        fromPlayback ? easeOutCubic : easeOutBackSubtle,
+        (angle) => {
+            currentTempAngle = angle;
+            el.temperaturePointer.setAttribute('transform', `rotate(${angle})`);
+        }
+    );
+
+    updateTempAtmosphere(el.temperatureCard, clamped, lastHeaterState, thresholds.temp_min, thresholds.temp_max);
+    updateTempPeaks(clamped);
+    evaluateTempZone(clamped);
+
+    if (!fromPlayback) {
+        tempSamples.push({ t: Date.now(), v: clamped });
+        if (tempSamples.length > 80) tempSamples.shift();
+        renderSparkline('tempSparkPath', 'tempSparkArea', tempSamples, 20, 40);
+        const roc = computeRateOfChange(tempSamples, '°');
+        el.tempRocChip.textContent = roc.text;
+        el.tempRocChip.className = `metric-chip ${roc.cls}`;
+
+        tempZoneTicks.total++;
+        if (clamped >= thresholds.temp_min && clamped <= thresholds.temp_max) tempZoneTicks.opt++;
+        el.tempZoneTimeChip.textContent = `Opt ${Math.round((tempZoneTicks.opt / tempZoneTicks.total) * 100)}%`;
+        updateStabilitySummary();
+    }
+}
+
+function updateActuatorStats(key, isOn) {
+    const stat = actuatorStats[key];
+    const now = Date.now();
+    if (isOn && stat.onSince === null) {
+        stat.onSince = now;
+        stat.cycles++;
+    } else if (!isOn && stat.onSince !== null) {
+        stat.totalMs += now - stat.onSince;
+        stat.onSince = null;
+    }
+}
+
+function formatDuration(ms) {
+    const totalSec = Math.floor(ms / 1000);
+    const m = Math.floor(totalSec / 60);
+    const s = totalSec % 60;
+    return `${m}m ${String(s).padStart(2, '0')}s`;
+}
+
+function refreshRuntimes() {
+    const now = Date.now();
+    const pumpMs = actuatorStats.pump.totalMs + (actuatorStats.pump.onSince ? now - actuatorStats.pump.onSince : 0);
+    const heaterMs = actuatorStats.heater.totalMs + (actuatorStats.heater.onSince ? now - actuatorStats.heater.onSince : 0);
+    el.pumpRuntime.textContent = `${formatDuration(pumpMs)} • ${actuatorStats.pump.cycles} cycles`;
+    el.heaterRuntime.textContent = `${formatDuration(heaterMs)} • ${actuatorStats.heater.cycles} cycles`;
+
+    const upSec = Math.floor((now - sessionStartMs) / 1000);
+    const uh = String(Math.floor(upSec / 60)).padStart(2, '0');
+    const us = String(upSec % 60).padStart(2, '0');
+    el.sessionUptime.textContent = `${uh}:${us}`;
+}
+
+function updatePumpStatus(status) {
+    const isOn = String(status).trim().toUpperCase() === 'ON';
+    lastPumpState = isOn ? 'ON' : 'OFF';
+    updateActuatorStats('pump', isOn);
+    el.pumpCard.classList.toggle('active', isOn);
+    el.pumpBadge.className = isOn ? 'switch-pill on' : 'switch-pill';
+    el.pumpBadge.querySelector('.badge-text').textContent = isOn ? 'Running' : 'Off';
+    if (lastMoistureVal !== null) {
+        updateMoistureAtmosphere(el.moistureCard, lastMoistureVal, lastPumpState, thresholds.moisture_min, thresholds.moisture_max);
+    }
+}
+
+function updateHeaterStatus(status) {
+    const isOn = String(status).trim().toUpperCase() === 'ON';
+    lastHeaterState = isOn ? 'ON' : 'OFF';
+    updateActuatorStats('heater', isOn);
+    el.heaterCard.classList.toggle('active', isOn);
+    el.heaterBadge.className = isOn ? 'switch-pill on' : 'switch-pill';
+    el.heaterBadge.querySelector('.badge-text').textContent = isOn ? 'Active' : 'Off';
+    if (lastTempVal !== null) {
+        updateTempAtmosphere(el.temperatureCard, lastTempVal, lastHeaterState, thresholds.temp_min, thresholds.temp_max);
+    }
+}
+
+function updateAlerts(status) {
+    const s = (status || '').trim().toUpperCase();
+    let pillClass = '';
+    let message = 'All systems normal';
+
+    el.moistureCard.classList.remove('caution-warn', 'caution-alert');
+    el.temperatureCard.classList.remove('caution-warn', 'caution-alert');
+
+    if (s === 'OK' || !s) {
+        pillClass = '';
+        message = 'All systems normal';
+    } else if (s.includes('LOW MOISTURE')) {
+        pillClass = 'warn';
+        message = 'Notice: Soil moisture is low';
+        el.moistureCard.classList.add('caution-warn');
+    } else if (s.includes('HIGH MOISTURE')) {
+        pillClass = 'alert';
+        message = 'Alert: Soil moisture is high';
+        el.moistureCard.classList.add('caution-alert');
+    } else if (s.includes('LOW TEMP')) {
+        pillClass = 'warn';
+        message = 'Notice: Temperature is below target';
+        el.temperatureCard.classList.add('caution-warn');
+    } else if (s.includes('HIGH TEMP')) {
+        pillClass = 'alert';
+        message = 'Alert: Temperature is above target';
+        el.temperatureCard.classList.add('caution-alert');
+    }
+
+    const isEscalated = Boolean(s && s !== 'OK');
+    el.alertsCard.classList.toggle('escalated', isEscalated);
+    el.alertBadge.className = `system-badge ${pillClass} ${isEscalated ? 'escalated' : ''}`.trim();
+    el.alertText.textContent = message;
+
+    if (isEscalated && s !== lastAlertState) {
+        playCautionChime(pillClass === 'alert');
+        sendBrowserAlert('Kilimo Fly Alert', message);
+    }
+    lastAlertState = s || 'OK';
+}
+
+// Historical Playback
+function syncPlaybackSlider() {
+    el.playbackSlider.max = Math.max(0, telemetryLog.length - 1);
+    if (!isPlaybackMode) el.playbackSlider.value = el.playbackSlider.max;
+}
+
+function renderPlaybackFrame(idx) {
+    const sample = telemetryLog[idx];
+    if (!sample) return;
+    el.playbackTime.textContent = new Date(sample.timestamp).toLocaleTimeString([], { hour12: false });
+    if (sample.moisture) updateMoisture(sample.moisture, true);
+    if (sample.temperature) updateTemperature(sample.temperature, true);
+    if (sample.pump) updatePumpStatus(sample.pump);
+    if (sample.heater) updateHeaterStatus(sample.heater);
+    if (sample.alerts) updateAlerts(sample.alerts);
+}
+
+el.playbackToggle.addEventListener('click', () => {
+    if (!telemetryLog.length) return;
+    isPlaybackMode = !isPlaybackMode;
+    el.playbackBar.classList.toggle('active', isPlaybackMode);
+    syncPlaybackSlider();
+    if (!isPlaybackMode && playbackTimer) {
+        clearInterval(playbackTimer);
+        playbackTimer = null;
+        el.playbackPlayIcon.className = 'ph-bold ph-play';
+    }
+});
+
+el.playbackExitBtn.addEventListener('click', () => {
+    isPlaybackMode = false;
+    el.playbackBar.classList.remove('active');
+    if (playbackTimer) {
+        clearInterval(playbackTimer);
+        playbackTimer = null;
+        el.playbackPlayIcon.className = 'ph-bold ph-play';
+    }
+    if (telemetryLog.length) renderPlaybackFrame(telemetryLog.length - 1);
+});
+
+el.playbackSlider.addEventListener('input', () => {
+    renderPlaybackFrame(Number(el.playbackSlider.value));
+});
+
+el.playbackPlayBtn.addEventListener('click', () => {
+    if (playbackTimer) {
+        clearInterval(playbackTimer);
+        playbackTimer = null;
+        el.playbackPlayIcon.className = 'ph-bold ph-play';
+        return;
+    }
+    el.playbackPlayIcon.className = 'ph-bold ph-pause';
+    playbackTimer = setInterval(() => {
+        let next = Number(el.playbackSlider.value) + 1;
+        if (next >= telemetryLog.length) next = 0;
+        el.playbackSlider.value = next;
+        renderPlaybackFrame(next);
+    }, 350);
+});
+
+function recordTelemetrySample(isoTs) {
+    lastTelemetryAt = isoTs ? new Date(isoTs) : new Date();
+    updateTimestampDisplay();
+    telemetryLog.push({
+        timestamp: lastTelemetryAt.toISOString(),
+        moisture: lastMoistureVal !== null ? lastMoistureVal.toFixed(1) : '',
+        temperature: lastTempVal !== null ? lastTempVal.toFixed(1) : '',
+        pump: lastPumpState,
+        heater: lastHeaterState,
+        alerts: lastAlertState,
+    });
+    if (telemetryLog.length > 5000) telemetryLog.shift();
+    syncPlaybackSlider();
+}
+
+function updateTimestampDisplay() {
+    if (!lastTelemetryAt) return;
+    const timeStr = lastTelemetryAt.toLocaleTimeString([], { hour12: false });
+    const ageSec = (Date.now() - lastTelemetryAt.getTime()) / 1000;
+    if (ageSec > 30) {
+        el.telemetryTimestamp.textContent = `Stale (${timeStr})`;
+        el.telemetryTimestamp.classList.add('stale');
+        el.liveTag.classList.add('stale');
+        if (isConnected) el.connectionText.textContent = 'Stale Signal';
+    } else {
+        el.telemetryTimestamp.textContent = `Last update: ${timeStr}`;
+        el.telemetryTimestamp.classList.remove('stale');
+        el.liveTag.classList.remove('stale');
+        if (isConnected) el.connectionText.textContent = 'Connected';
+    }
+}
+
+// Wake Diagnostic Sweeps
+function sweepMoistureOnce(onDone) {
+    if (hasLiveMoisture || diagnosticCancelled) {
+        if (onDone) onDone();
+        return;
+    }
+    el.moistureZonePill.className = 'status-pill';
+    el.moistureZonePill.textContent = 'Diagnostic Check';
+    animateGauge('moisture', -130, 130, 0, 100, 750, easeInOutCubic, (angle, val) => {
+        if (hasLiveMoisture || diagnosticCancelled) return;
+        currentMoistureAngle = angle;
+        el.moisturePointer.setAttribute('transform', `rotate(${angle})`);
+        el.moistureValue.textContent = val.toFixed(1);
+    }, () => {
+        if (hasLiveMoisture || diagnosticCancelled) { if (onDone) onDone(); return; }
+        setTimeout(() => {
+            if (hasLiveMoisture || diagnosticCancelled) { if (onDone) onDone(); return; }
+            animateGauge('moisture', 130, -130, 100, 0, 650, easeOutCubic, (angle, val) => {
+                if (hasLiveMoisture || diagnosticCancelled) return;
+                currentMoistureAngle = angle;
+                el.moisturePointer.setAttribute('transform', `rotate(${angle})`);
+                el.moistureValue.textContent = val.toFixed(1);
+            }, onDone);
+        }, 80);
+    });
+}
+
+function sweepTempOnce(onDone) {
+    if (hasLiveTemp || diagnosticCancelled) {
+        if (onDone) onDone();
+        return;
+    }
+    el.tempZonePill.className = 'status-pill';
+    el.tempZonePill.textContent = 'Diagnostic Check';
+    animateGauge('temperature', -90, 90, 20, 40, 750, easeInOutCubic, (angle, val) => {
+        if (hasLiveTemp || diagnosticCancelled) return;
+        currentTempAngle = angle;
+        el.temperaturePointer.setAttribute('transform', `rotate(${angle})`);
+        el.temperatureValue.textContent = val.toFixed(1);
+    }, () => {
+        if (hasLiveTemp || diagnosticCancelled) { if (onDone) onDone(); return; }
+        setTimeout(() => {
+            if (hasLiveTemp || diagnosticCancelled) { if (onDone) onDone(); return; }
+            animateGauge('temperature', 90, -90, 40, 20, 650, easeOutCubic, (angle, val) => {
+                if (hasLiveTemp || diagnosticCancelled) return;
+                currentTempAngle = angle;
+                el.temperaturePointer.setAttribute('transform', `rotate(${angle})`);
+                el.temperatureValue.textContent = val.toFixed(1);
+            }, onDone);
+        }, 80);
+    });
+}
+
+function runWakeDiagnostic() {
+    if (!splashDone || diagnosticStarted || diagnosticCancelled) return;
+    if (hasLiveMoisture && hasLiveTemp) return;
+    diagnosticStarted = true;
+    sweepMoistureOnce(() => {
+        if (diagnosticCancelled) return;
+        sweepTempOnce(() => {
+            if (diagnosticCancelled) return;
+            let remaining = 2;
+            const finishBoth = () => {
+                remaining--;
+                if (remaining > 0) return;
+                if (!hasLiveMoisture) {
+                    currentMoistureAngle = -130;
+                    el.moisturePointer.setAttribute('transform', 'rotate(-130)');
+                    el.moistureValue.textContent = '--';
+                    el.moistureZonePill.className = 'status-pill';
+                    el.moistureZonePill.textContent = isConnected ? 'Waiting for data' : 'Offline';
+                }
+                if (!hasLiveTemp) {
+                    currentTempAngle = -90;
+                    el.temperaturePointer.setAttribute('transform', 'rotate(-90)');
+                    el.temperatureValue.textContent = '--';
+                    el.tempZonePill.className = 'status-pill';
+                    el.tempZonePill.textContent = isConnected ? 'Waiting for data' : 'Offline';
+                }
+            };
+            sweepMoistureOnce(finishBoth);
+            sweepTempOnce(finishBoth);
+        });
+    });
+}
+
+// WebSocket Connection
+function setConnectionStatus(connected) {
+    isConnected = connected;
+    if (connected) {
+        el.connectionDot.classList.add('connected');
+        el.connectionText.textContent = 'Connected';
+        reconnectAttempts = 0;
+    } else {
+        el.connectionDot.classList.remove('connected');
+        el.connectionText.textContent = 'Disconnected';
+        runWakeDiagnostic();
+    }
+}
+
+function connectWebSocket() {
+    try {
+        ws = new WebSocket(WS_URL);
+        ws.onopen = () => setConnectionStatus(true);
+        ws.onclose = () => {
+            setConnectionStatus(false);
+            if (reconnectAttempts < maxReconnectAttempts) {
+                reconnectAttempts++;
+                const delay = Math.min(1000 * Math.pow(1.5, reconnectAttempts), 20000);
+                setTimeout(connectWebSocket, delay);
+            }
+        };
+        ws.onerror = () => setConnectionStatus(false);
+        ws.onmessage = (event) => {
+            try {
+                handleIncomingData(JSON.parse(event.data));
+            } catch (e) {
+                console.error('Payload parse error:', e);
+            }
+        };
+    } catch (_) {
+        setConnectionStatus(false);
+    }
+}
+
+function handleIncomingData(data) {
+    if (data.type === 'init' && data.data) {
+        if (data.thresholds) applyThresholdsUI(data.thresholds);
+        if (Array.isArray(data.incidents)) {
+            incidents.splice(0, incidents.length, ...data.incidents);
+            renderIncidents();
+        }
+        const d = data.data;
+        let receivedAny = false;
+        if (d.moisture !== undefined && d.moisture !== '--') {
+            updateMoisture(d.moisture);
+            receivedAny = true;
+        }
+        if (d.temperature !== undefined && d.temperature !== '--') {
+            updateTemperature(d.temperature);
+            receivedAny = true;
+        }
+        if (d.pump !== undefined) updatePumpStatus(d.pump);
+        if (d.heater !== undefined) updateHeaterStatus(d.heater);
+        if (d.alerts !== undefined) updateAlerts(d.alerts);
+        if (receivedAny) recordTelemetrySample(data.last_mqtt_at);
+        return;
+    }
+
+    if (data.type === 'config' && data.data) {
+        applyThresholdsUI(data.data);
+        return;
+    }
+
+    if (data.type === 'incident' && data.data) {
+        incidents.unshift(data.data);
+        if (incidents.length > 200) incidents.pop();
+        renderIncidents();
+        return;
+    }
+
+    if (isPlaybackMode) return;
+    triggerPacketPulse(el.connectionDot);
+
+    switch (data.topic) {
+        case 'moisture':
+            updateMoisture(data.value);
+            recordTelemetrySample(data.timestamp);
+            break;
+        case 'temperature':
+            updateTemperature(data.value);
+            recordTelemetrySample(data.timestamp);
+            break;
+        case 'pump':
+            updatePumpStatus(data.value);
+            recordTelemetrySample(data.timestamp);
+            break;
+        case 'heater':
+            updateHeaterStatus(data.value);
+            recordTelemetrySample(data.timestamp);
+            break;
+        case 'alerts':
+            updateAlerts(data.value);
+            recordTelemetrySample(data.timestamp);
+            break;
+    }
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+    initTheme();
+    initGaugeScales();
+    updateGaugeThresholdGeometry(thresholds);
+    initMoistureRain();
+    connectWebSocket();
+
+    if ('serviceWorker' in navigator && window.location.protocol !== 'file:') {
+        navigator.serviceWorker.register('/sw.js').catch(() => {});
+    }
+
+    setInterval(updateTimestampDisplay, 5000);
+    setInterval(refreshRuntimes, 1000);
+
+    setTimeout(() => {
+        el.loadingOverlay.classList.add('hidden');
+        setTimeout(() => {
+            splashDone = true;
+            if (!hasLiveMoisture && !hasLiveTemp) {
+                runWakeDiagnostic();
+            }
+        }, 350);
+    }, 300);
+});

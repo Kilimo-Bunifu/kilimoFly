@@ -1,0 +1,16 @@
+{
+  "name": "Kilimo Fly — Environmental Monitor",
+  "short_name": "Kilimo Fly",
+  "description": "Real-time agricultural telemetry dashboard for soil moisture, canopy temperature, and actuator control.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0D1210",
+  "theme_color": "#2D6A4F",
+  "icons": [
+    {
+      "src": "assets/flame.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    }
+  ]
+}

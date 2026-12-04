@@ -74,6 +74,21 @@ MOISTURE_MAX = 70.0
 TEMP_MIN = 27.0
 TEMP_MAX = 33.0
 
+CROP_PROFILES = {
+    'vegetative': {'label': 'Vegetative', 'moisture_min': 60.0, 'moisture_max': 70.0, 'temp_min': 27.0, 'temp_max': 33.0},
+    'seedling': {'label': 'Seedling', 'moisture_min': 68.0, 'moisture_max': 80.0, 'temp_min': 24.0, 'temp_max': 29.0},
+    'flowering': {'label': 'Flowering', 'moisture_min': 50.0, 'moisture_max': 62.0, 'temp_min': 22.0, 'temp_max': 28.0},
+    'mushroom': {'label': 'Mushroom House', 'moisture_min': 80.0, 'moisture_max': 92.0, 'temp_min': 18.0, 'temp_max': 24.0},
+}
+
+thresholds: Dict[str, object] = {
+    'profile': 'vegetative',
+    'moisture_min': MOISTURE_MIN,
+    'moisture_max': MOISTURE_MAX,
+    'temp_min': TEMP_MIN,
+    'temp_max': TEMP_MAX,
+}
+
 current_values: Dict[str, str] = {
     'moisture': '--',
     'temperature': '--',
@@ -83,7 +98,9 @@ current_values: Dict[str, str] = {
 }
 
 last_alert_sent: str = ''
+last_mqtt_at: str = ''
 value_logs: Deque[Dict[str, str]] = deque(maxlen=500)
+incident_logs: Deque[Dict[str, object]] = deque(maxlen=200)
 websocket_connections: Set[web.WebSocketResponse] = set()
 mqtt_client_instance = None
 main_loop: asyncio.AbstractEventLoop = None
@@ -108,6 +125,7 @@ def on_mqtt_connect(client, userdata, flags, rc):
 
 
 def on_mqtt_message(client, userdata, msg):
+    global last_mqtt_at
     try:
         topic = msg.topic
         value = msg.payload.decode('utf-8').strip()
@@ -115,6 +133,7 @@ def on_mqtt_message(client, userdata, msg):
         if topic in MQTT_TOPICS:
             feed_name = MQTT_TOPICS[topic]
             timestamp = datetime.now().isoformat()
+            last_mqtt_at = timestamp
             current_values[feed_name] = value
             value_logs.append({
                 'timestamp': timestamp,
@@ -133,26 +152,51 @@ def on_mqtt_message(client, userdata, msg):
             broadcast_to_websockets(message)
 
             if feed_name == 'alerts':
-                handle_alert_change(value)
+                handle_alert_change(value, timestamp)
 
     except Exception as e:
         logger.error(f'Error processing MQTT message: {e}')
 
 
-def handle_alert_change(new_alert: str):
+def handle_alert_change(new_alert: str, timestamp: str = ''):
     global last_alert_sent
+    ts = timestamp or datetime.now().isoformat()
+    normalized = (new_alert or 'OK').strip().upper()
 
-    if new_alert != last_alert_sent and new_alert != 'OK':
-        send_sms_alert(new_alert)
-        last_alert_sent = new_alert
-    elif new_alert == 'OK':
+    if normalized != last_alert_sent and normalized != 'OK':
+        sms_sent = send_sms_alert(normalized)
+        last_alert_sent = normalized
+        incident = {
+            'timestamp': ts,
+            'state': normalized,
+            'moisture': current_values.get('moisture', '--'),
+            'temperature': current_values.get('temperature', '--'),
+            'pump': current_values.get('pump', 'OFF'),
+            'heater': current_values.get('heater', 'OFF'),
+            'sms_sent': sms_sent,
+        }
+        incident_logs.append(incident)
+        broadcast_to_websockets(json.dumps({'type': 'incident', 'data': incident}))
+    elif normalized == 'OK':
+        if last_alert_sent:
+            incident = {
+                'timestamp': ts,
+                'state': 'OK',
+                'moisture': current_values.get('moisture', '--'),
+                'temperature': current_values.get('temperature', '--'),
+                'pump': current_values.get('pump', 'OFF'),
+                'heater': current_values.get('heater', 'OFF'),
+                'sms_sent': False,
+            }
+            incident_logs.append(incident)
+            broadcast_to_websockets(json.dumps({'type': 'incident', 'data': incident}))
         last_alert_sent = ''
 
 
-def send_sms_alert(alert_message: str):
+def send_sms_alert(alert_message: str) -> bool:
     if not AFRICASTALKING_API_KEY or not AFRICASTALKING_USERNAME:
         logger.warning('Africa Talking not configured - SMS alerts disabled')
-        return
+        return False
 
     try:
         sms = africastalking.SMS
@@ -161,11 +205,14 @@ def send_sms_alert(alert_message: str):
 
         if result.get('SMSMessageData', {}).get('Recipients'):
             logger.info(f'SMS alert sent: {alert_message}')
+            return True
         else:
             logger.error(f'SMS send failed: {result}')
+            return False
 
     except Exception as e:
         logger.error(f'Error sending SMS: {e}')
+        return False
 
 
 async def _safe_send(ws: web.WebSocketResponse, message: str):
@@ -199,10 +246,115 @@ async def logs_handler(request: web.Request) -> web.Response:
 
     return web.json_response({
         'mqtt_connected': bool(mqtt_client_instance and mqtt_client_instance.is_connected()),
+        'last_mqtt_at': last_mqtt_at,
         'current_values': dict(current_values),
+        'thresholds': dict(thresholds),
         'count': len(entries),
         'logs': entries,
     })
+
+
+async def config_handler(request: web.Request) -> web.Response:
+    if request.method == 'GET':
+        return web.json_response({
+            'thresholds': dict(thresholds),
+            'profiles': CROP_PROFILES,
+        })
+
+    try:
+        payload = await request.json()
+    except Exception:
+        return web.json_response({'error': 'Invalid JSON payload'}, status=400)
+
+    profile = str(payload.get('profile', thresholds.get('profile', 'custom'))).lower()
+    if profile in CROP_PROFILES and 'moisture_min' not in payload:
+        preset = CROP_PROFILES[profile]
+        thresholds.update({
+            'profile': profile,
+            'moisture_min': preset['moisture_min'],
+            'moisture_max': preset['moisture_max'],
+            'temp_min': preset['temp_min'],
+            'temp_max': preset['temp_max'],
+        })
+    else:
+        try:
+            m_min = float(payload.get('moisture_min', thresholds['moisture_min']))
+            m_max = float(payload.get('moisture_max', thresholds['moisture_max']))
+            t_min = float(payload.get('temp_min', thresholds['temp_min']))
+            t_max = float(payload.get('temp_max', thresholds['temp_max']))
+        except (TypeError, ValueError):
+            return web.json_response({'error': 'Numeric threshold values required'}, status=400)
+
+        if not (0 <= m_min < m_max <= 100) or not (20 <= t_min < t_max <= 40):
+            return web.json_response({'error': 'Invalid threshold bounds'}, status=400)
+
+        thresholds.update({
+            'profile': profile if profile in CROP_PROFILES else 'custom',
+            'moisture_min': m_min,
+            'moisture_max': m_max,
+            'temp_min': t_min,
+            'temp_max': t_max,
+        })
+
+    broadcast_to_websockets(json.dumps({'type': 'config', 'data': dict(thresholds)}))
+    return web.json_response({'status': 'ok', 'thresholds': dict(thresholds)})
+
+
+async def incidents_handler(request: web.Request) -> web.Response:
+    return web.json_response({
+        'count': len(incident_logs),
+        'incidents': list(reversed(incident_logs)),
+    })
+
+
+async def actuator_handler(request: web.Request) -> web.Response:
+    try:
+        payload = await request.json()
+    except Exception:
+        return web.json_response({'error': 'Invalid JSON payload'}, status=400)
+
+    target = str(payload.get('actuator', '')).strip().lower()
+    state = str(payload.get('state', '')).strip().upper()
+    if target not in ('pump', 'heater') or state not in ('ON', 'OFF'):
+        return web.json_response({'error': 'Invalid actuator or state'}, status=400)
+
+    topic = PUMP_TOPIC if target == 'pump' else HEATER_TOPIC
+    published = False
+    if mqtt_client_instance and mqtt_client_instance.is_connected():
+        try:
+            info = mqtt_client_instance.publish(topic, state)
+            published = info.rc == mqtt_client.MQTT_ERR_SUCCESS
+        except Exception as e:
+            logger.error(f'Failed to publish actuator command: {e}')
+
+    if not published:
+        return web.json_response({
+            'status': 'unavailable',
+            'message': 'MQTT broker not connected; command not dispatched to hardware.',
+        }, status=503)
+
+    timestamp = datetime.now().isoformat()
+    current_values[target] = state
+    broadcast_to_websockets(json.dumps({
+        'topic': target,
+        'value': state,
+        'timestamp': timestamp,
+    }))
+    return web.json_response({'status': 'ok', 'actuator': target, 'state': state, 'timestamp': timestamp})
+
+
+async def manifest_handler(request: web.Request) -> web.Response:
+    path = BASE_DIR / 'manifest.json'
+    if path.exists():
+        return web.FileResponse(path, headers={'Content-Type': 'application/manifest+json'})
+    return web.Response(status=404)
+
+
+async def sw_handler(request: web.Request) -> web.Response:
+    path = BASE_DIR / 'sw.js'
+    if path.exists():
+        return web.FileResponse(path, headers={'Content-Type': 'application/javascript'})
+    return web.Response(status=404)
 
 
 async def index_handler(request: web.Request) -> web.Response:
@@ -224,7 +376,13 @@ async def websocket_handler(request: web.Request) -> web.WebSocketResponse:
     try:
         await ws.send_str(json.dumps({
             'type': 'init',
-            'data': current_values
+            'data': current_values,
+            'thresholds': dict(thresholds),
+            'profiles': CROP_PROFILES,
+            'incidents': list(reversed(incident_logs)),
+            'logs': list(value_logs)[-120:],
+            'last_mqtt_at': last_mqtt_at,
+            'mqtt_connected': bool(mqtt_client_instance and mqtt_client_instance.is_connected()),
         }))
 
         async for _ in ws:
@@ -275,8 +433,14 @@ def create_app() -> web.Application:
     app = web.Application()
     app.router.add_get('/', index_handler)
     app.router.add_get('/index.html', index_handler)
+    app.router.add_get('/manifest.json', manifest_handler)
+    app.router.add_get('/sw.js', sw_handler)
     app.router.add_get('/health', health_handler)
     app.router.add_get('/api/logs', logs_handler)
+    app.router.add_get('/api/config', config_handler)
+    app.router.add_post('/api/config', config_handler)
+    app.router.add_get('/api/incidents', incidents_handler)
+    app.router.add_post('/api/actuator', actuator_handler)
     app.router.add_get('/ws', websocket_handler)
 
     scripts_dir = BASE_DIR / 'scripts'

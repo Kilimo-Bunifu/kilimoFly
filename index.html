@@ -4,10 +4,12 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Kilimo Fly - Environmental Monitor.</title>
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#2D6A4F">
     <link rel="stylesheet" href="style/style.css">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <script src="https://cdn.jsdelivr.net/npm/@phosphor-icons/web@2.1.1"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
@@ -35,30 +37,56 @@
             </div>
 
             <div class="header-actions">
-                <div class="live-tag">
+                <div class="live-tag" id="liveTag">
                     <span class="live-dot" id="connectionDot"></span>
                     <span id="connectionText">Connecting</span>
                 </div>
-                <button class="btn-ghost" id="audioToggle" title="Toggle caution chime (muted)">
+                <button class="btn-ghost no-export" id="playbackToggle" title="Toggle historical playback">
+                    <i class="ph-bold ph-clock-counter-clockwise"></i>
+                    <span>Replay</span>
+                </button>
+                <button class="btn-ghost no-export" id="incidentsToggle" title="Incident & SMS log">
+                    <i class="ph-bold ph-bell-ringing"></i>
+                    <span>Incidents</span>
+                </button>
+                <button class="btn-ghost no-export" id="settingsToggle" title="Thresholds & crop profiles">
+                    <i class="ph-bold ph-sliders-horizontal"></i>
+                    <span>Thresholds</span>
+                </button>
+                <button class="btn-ghost no-export" id="notifyToggle" title="Toggle browser push alerts">
+                    <i class="ph-bold ph-bell-slash" id="notifyIcon"></i>
+                    <span>Alerts</span>
+                </button>
+                <button class="btn-ghost no-export" id="audioToggle" title="Toggle caution chime (muted)">
                     <i class="ph-bold ph-speaker-slash" id="audioIcon"></i>
                     <span>Chime</span>
                 </button>
-                <button class="btn-ghost" id="themeToggle" title="Toggle theme">
+                <button class="btn-ghost no-export" id="themeToggle" title="Toggle theme">
                     <i class="ph-bold ph-sun" id="themeIcon"></i>
                     <span>Theme</span>
                 </button>
-                <button class="btn-ghost" id="exportCsvBtn" title="Export session telemetry CSV">
+                <button class="btn-ghost no-export" id="exportCsvBtn" title="Export session telemetry CSV">
                     <i class="ph-bold ph-file-csv"></i>
                     <span>CSV</span>
                 </button>
-                <button class="btn-ghost" id="exportBtn" title="Export gauges as PNG">
+                <button class="btn-ghost no-export" id="exportBtn" title="Export gauges as PNG">
                     <i class="ph-bold ph-camera"></i>
                     <span>Export</span>
                 </button>
             </div>
         </header>
 
-        <!-- 2. Actuators Strip (Top of dashboard) -->
+        <!-- Historical Playback Bar -->
+        <section class="playback-bar no-export" id="playbackBar" aria-label="Telemetry Playback">
+            <button class="btn-secondary" id="playbackPlayBtn" style="height:30px;padding:0 10px;font-size:12px;">
+                <i class="ph-bold ph-play" id="playbackPlayIcon"></i>
+            </button>
+            <input type="range" class="playback-slider" id="playbackSlider" min="0" max="0" value="0">
+            <span class="playback-time" id="playbackTime">--:--:--</span>
+            <button class="btn-ghost" id="playbackExitBtn" style="height:30px;padding:0 10px;">Live</button>
+        </section>
+
+        <!-- 2. Actuators & Session Summary Bento Strip -->
         <section class="actuators-strip">
             <!-- Water Pump -->
             <div class="actuator-card" id="pumpCard">
@@ -69,12 +97,19 @@
                     <div class="actuator-text">
                         <h3>Water Pump</h3>
                         <p>Irrigation Controller</p>
+                        <div class="actuator-runtime" id="pumpRuntime">0m 00s • 0 cycles</div>
                     </div>
                 </div>
-                <div class="switch-pill" id="pumpBadge">
-                    <span class="dot"></span>
-                    <span class="badge-text">Off</span>
+                <div class="actuator-right">
+                    <button class="actuator-override-btn no-export" id="pumpOverrideBtn" title="Manual override">
+                        <i class="ph-bold ph-power"></i>
+                    </button>
+                    <div class="switch-pill" id="pumpBadge">
+                        <span class="dot"></span>
+                        <span class="badge-text">Off</span>
+                    </div>
                 </div>
+                <div class="actuator-flow-line" aria-hidden="true"></div>
             </div>
 
             <!-- Heater -->
@@ -86,12 +121,35 @@
                     <div class="actuator-text">
                         <h3>Canopy Heater</h3>
                         <p>Temperature Controller</p>
+                        <div class="actuator-runtime" id="heaterRuntime">0m 00s • 0 cycles</div>
                     </div>
                 </div>
-                <div class="switch-pill" id="heaterBadge">
-                    <span class="dot"></span>
-                    <span class="badge-text">Off</span>
+                <div class="actuator-right">
+                    <button class="actuator-override-btn no-export" id="heaterOverrideBtn" title="Manual override">
+                        <i class="ph-bold ph-power"></i>
+                    </button>
+                    <div class="switch-pill" id="heaterBadge">
+                        <span class="dot"></span>
+                        <span class="badge-text">Off</span>
+                    </div>
                 </div>
+                <div class="actuator-flow-line" aria-hidden="true"></div>
+            </div>
+
+            <!-- Session Summary Bento -->
+            <div class="session-summary-card" id="sessionSummaryCard">
+                <div class="session-stat">
+                    <span class="session-stat-label">Stability</span>
+                    <span class="session-stat-val" id="sessionStability">--%</span>
+                </div>
+                <div class="session-stat">
+                    <span class="session-stat-label">Session</span>
+                    <span class="session-stat-val" id="sessionUptime">00:00</span>
+                </div>
+                <button class="profile-pill-btn no-export" id="activeProfileBtn" title="Change crop profile">
+                    <i class="ph-bold ph-plant"></i>
+                    <span id="activeProfileLabel">Vegetative</span>
+                </button>
             </div>
         </section>
 
@@ -163,9 +221,14 @@
                         <path d="M 81.90 243.92 A 115 115 0 1 1 258.10 243.92" class="gauge-track-bg" />
 
                         <!-- Zone Arcs: Dry (0-60%) -> Optimal (60-70%) -> Wet (70-100%) -->
-                        <path d="M 81.90 243.92 A 115 115 0 0 1 220.41 66.64" class="arc-dry" />
-                        <path d="M 220.41 66.64 A 115 115 0 0 1 260.62 99.20" class="arc-optimal" />
-                        <path d="M 260.62 99.20 A 115 115 0 0 1 258.10 243.92" class="arc-wet" />
+                        <path id="moistureArcDry" d="M 81.90 243.92 A 115 115 0 0 1 220.41 66.64" class="arc-dry" />
+                        <path id="moistureArcOpt" d="M 220.41 66.64 A 115 115 0 0 1 260.62 99.20" class="arc-optimal" />
+                        <path id="moistureArcWet" d="M 260.62 99.20 A 115 115 0 0 1 258.10 243.92" class="arc-wet" />
+
+                        <!-- Colorblind-safe perimeter zone labels -->
+                        <text x="64" y="190" class="zone-perimeter-tag" text-anchor="middle">DRY</text>
+                        <text x="242" y="75" class="zone-perimeter-tag" text-anchor="middle">OPT</text>
+                        <text x="282" y="190" class="zone-perimeter-tag" text-anchor="middle">WET</text>
 
                         <!-- Precision Graduated Scale (50 intervals = every 2%) -->
                         <g id="moistureTicks"></g>
@@ -182,10 +245,10 @@
                         <text x="288.8" y="131.4" class="gauge-num" text-anchor="middle" dominant-baseline="central">80</text>
                         <text x="265.8" y="250.3" class="gauge-num" text-anchor="middle" dominant-baseline="central">100</text>
 
-                        <!-- Avionics Target Bug Markers (60% and 70%) & Session Peak Tell-Tales -->
+                        <!-- Avionics Target Bug Markers & Session Peak Tell-Tales -->
                         <g transform="translate(170, 170)">
-                            <polygon points="-4,-121 4,-121 0,-113" class="target-bug" transform="rotate(26)" />
-                            <polygon points="-4,-121 4,-121 0,-113" class="target-bug" transform="rotate(52)" />
+                            <polygon id="moistureBugMin" points="-4,-121 4,-121 0,-113" class="target-bug" transform="rotate(26)" />
+                            <polygon id="moistureBugMax" points="-4,-121 4,-121 0,-113" class="target-bug" transform="rotate(52)" />
                             <g id="moistureMinMarker" class="peak-marker peak-min" style="display:none;" transform="rotate(-130)">
                                 <polygon points="-3.5,-112 3.5,-112 0,-104" />
                             </g>
@@ -205,31 +268,46 @@
                                 <circle cx="0" cy="0" r="2.8" class="pivot-core" />
                             </g>
                         </g>
+
+                        <!-- Specular Glass Reflection Overlay -->
+                        <path d="M 60 115 A 132 132 0 0 1 268 88 Q 170 132 60 115 Z" fill="rgba(255,255,255,0.08)" class="dial-glass-glare" />
                     </svg>
 
                     <!-- Digital readout (Avionics OLED inset) -->
                     <div class="dial-readout moisture-pos">
-                        <div class="dial-num">
+                        <div class="dial-num" id="moistureNumBox">
                             <span id="moistureValue">--</span><span class="unit">%</span>
                         </div>
-                        <div class="dial-sub">TARGET 60 - 70%</div>
+                        <div class="dial-sub" id="moistureTargetLabel">TARGET 60 - 70%</div>
+                    </div>
+                </div>
+
+                <!-- Sparkline & Rate-of-Change Strip -->
+                <div class="gauge-telemetry-strip">
+                    <svg class="sparkline-svg" id="moistureSparkline" viewBox="0 0 110 26" aria-hidden="true">
+                        <path class="sparkline-area" id="moistureSparkArea" fill="#38BDF8" d=""></path>
+                        <path class="sparkline-path" id="moistureSparkPath" stroke="#38BDF8" d=""></path>
+                    </svg>
+                    <div class="telemetry-metrics-group">
+                        <span class="metric-chip steady" id="moistureRocChip">0.0%/m</span>
+                        <span class="metric-chip" id="moistureZoneTimeChip">Opt --%</span>
                     </div>
                 </div>
 
                 <div class="gauge-legend">
                     <div class="legend-tag">
                         <span class="dot" style="background: var(--zone-dry);"></span>
-                        <span>Dry &lt;60%</span>
+                        <span id="moistureLegendDry">Dry &lt;60%</span>
                     </div>
                     <div class="legend-tag">
                         <span class="dot" style="background: var(--zone-optimal);"></span>
-                        <span>Optimal 60-70%</span>
+                        <span id="moistureLegendOpt">Optimal 60-70%</span>
                     </div>
                     <div class="legend-tag">
                         <span class="dot" style="background: var(--zone-wet);"></span>
-                        <span>Wet &gt;70%</span>
+                        <span id="moistureLegendWet">Wet &gt;70%</span>
                     </div>
-                    <button class="peak-reset-btn" id="resetMoisturePeaks" title="Reset session min/max peaks" style="display:none;">
+                    <button class="peak-reset-btn no-export" id="resetMoisturePeaks" title="Reset session min/max peaks" style="display:none;">
                         <i class="ph-bold ph-arrows-counter-clockwise"></i>
                         <span id="moisturePeakText">Peaks</span>
                     </button>
@@ -269,9 +347,14 @@
                         <path d="M 55.0 185.0 A 115 115 0 0 1 285.0 185.0" class="gauge-track-bg" />
 
                         <!-- Segmented Dome Arc: Cold -> Optimal -> Hot -->
-                        <path d="M 55.0 185.0 A 115 115 0 0 1 117.79 82.53" class="arc-temp-cold" />
-                        <path d="M 117.79 82.53 A 115 115 0 0 1 222.21 82.53" class="arc-temp-optimal" />
-                        <path d="M 222.21 82.53 A 115 115 0 0 1 285.0 185.0" class="arc-temp-hot" />
+                        <path id="tempArcCold" d="M 55.0 185.0 A 115 115 0 0 1 117.79 82.53" class="arc-temp-cold" />
+                        <path id="tempArcOpt" d="M 117.79 82.53 A 115 115 0 0 1 222.21 82.53" class="arc-temp-optimal" />
+                        <path id="tempArcHot" d="M 222.21 82.53 A 115 115 0 0 1 285.0 185.0" class="arc-temp-hot" />
+
+                        <!-- Colorblind-safe perimeter zone labels -->
+                        <text x="68" y="132" class="zone-perimeter-tag" text-anchor="middle">COOL</text>
+                        <text x="170" y="75" class="zone-perimeter-tag" text-anchor="middle">OPT</text>
+                        <text x="272" y="132" class="zone-perimeter-tag" text-anchor="middle">HOT</text>
 
                         <!-- Precision Graduated Scale (40 intervals = every 0.5°C) -->
                         <g id="tempTicks"></g>
@@ -287,10 +370,10 @@
                         <text x="259.1" y="95.9" class="gauge-num" text-anchor="middle" dominant-baseline="central">35°</text>
                         <text x="296.0" y="185.0" class="gauge-num" text-anchor="middle" dominant-baseline="central">40°</text>
 
-                        <!-- Avionics Target Bug Markers (27°C and 33°C) & Session Peak Tell-Tales -->
+                        <!-- Avionics Target Bug Markers & Session Peak Tell-Tales -->
                         <g transform="translate(170, 185)">
-                            <polygon points="-4,-121 4,-121 0,-113" class="target-bug" transform="rotate(-27)" />
-                            <polygon points="-4,-121 4,-121 0,-113" class="target-bug" transform="rotate(27)" />
+                            <polygon id="tempBugMin" points="-4,-121 4,-121 0,-113" class="target-bug" transform="rotate(-27)" />
+                            <polygon id="tempBugMax" points="-4,-121 4,-121 0,-113" class="target-bug" transform="rotate(27)" />
                             <g id="tempMinMarker" class="peak-marker peak-min" style="display:none;" transform="rotate(-90)">
                                 <polygon points="-3.5,-112 3.5,-112 0,-104" />
                             </g>
@@ -310,31 +393,46 @@
                                 <circle cx="0" cy="0" r="2.8" class="temp-pivot-core" />
                             </g>
                         </g>
+
+                        <!-- Specular Glass Reflection Overlay -->
+                        <path d="M 48 165 A 130 130 0 0 1 255 92 Q 165 138 48 165 Z" fill="rgba(255,255,255,0.08)" class="dial-glass-glare" />
                     </svg>
 
                     <!-- Digital readout (Avionics OLED inset) -->
                     <div class="dial-readout temp-pos">
-                        <div class="dial-num">
+                        <div class="dial-num" id="tempNumBox">
                             <span id="temperatureValue">--</span><span class="unit">°C</span>
                         </div>
-                        <div class="dial-sub">TARGET 27 - 33°C</div>
+                        <div class="dial-sub" id="tempTargetLabel">TARGET 27 - 33°C</div>
+                    </div>
+                </div>
+
+                <!-- Sparkline & Rate-of-Change Strip -->
+                <div class="gauge-telemetry-strip">
+                    <svg class="sparkline-svg" id="tempSparkline" viewBox="0 0 110 26" aria-hidden="true">
+                        <path class="sparkline-area" id="tempSparkArea" fill="#F59E0B" d=""></path>
+                        <path class="sparkline-path" id="tempSparkPath" stroke="#F59E0B" d=""></path>
+                    </svg>
+                    <div class="telemetry-metrics-group">
+                        <span class="metric-chip steady" id="tempRocChip">0.0°/m</span>
+                        <span class="metric-chip" id="tempZoneTimeChip">Opt --%</span>
                     </div>
                 </div>
 
                 <div class="gauge-legend">
                     <div class="legend-tag">
                         <span class="dot" style="background: var(--temp-cold);"></span>
-                        <span>Cool &lt;27°</span>
+                        <span id="tempLegendCold">Cool &lt;27°</span>
                     </div>
                     <div class="legend-tag">
                         <span class="dot" style="background: var(--temp-optimal);"></span>
-                        <span>Optimal 27-33°</span>
+                        <span id="tempLegendOpt">Optimal 27-33°</span>
                     </div>
                     <div class="legend-tag">
                         <span class="dot" style="background: var(--temp-hot);"></span>
-                        <span>Warm &gt;33°</span>
+                        <span id="tempLegendHot">Warm &gt;33°</span>
                     </div>
-                    <button class="peak-reset-btn" id="resetTempPeaks" title="Reset session min/max peaks" style="display:none;">
+                    <button class="peak-reset-btn no-export" id="resetTempPeaks" title="Reset session min/max peaks" style="display:none;">
                         <i class="ph-bold ph-arrows-counter-clockwise"></i>
                         <span id="tempPeakText">Peaks</span>
                     </button>
@@ -353,849 +451,74 @@
                 <span id="alertText">All systems normal</span>
             </div>
         </footer>
+        <div class="export-watermark" id="exportWatermark">Kilimo Fly Telemetry Snapshot</div>
     </div>
 
-    <!-- Application Script -->
-    <script>
-        const wsProtocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-        const wsHost = (window.location.protocol === 'file:' || !window.location.host)
-            ? 'localhost:8765'
-            : window.location.host;
-        const WS_URL = `${wsProtocol}//${wsHost}/ws`;
-        let ws = null;
-        let reconnectAttempts = 0;
-        const maxReconnectAttempts = 20;
-
-        // Current needle angles (Moisture starts at -130 deg = 0%, Temp starts at -90 deg = 20°C)
-        let currentMoistureAngle = -130;
-        let currentTempAngle = -90;
-        let isConnected = false;
-        let hasLiveMoisture = false;
-        let hasLiveTemp = false;
-        let splashDone = false;
-        let diagnosticStarted = false;
-        let moistureAnimId = null;
-        let tempAnimId = null;
-        let diagnosticCancelled = false;
-
-        // Session telemetry state
-        let moistureMin = null;
-        let moistureMax = null;
-        let tempMin = null;
-        let tempMax = null;
-        let lastMoistureVal = null;
-        let lastTempVal = null;
-        let lastPumpState = 'OFF';
-        let lastHeaterState = 'OFF';
-        let lastAlertState = 'OK';
-        let lastTelemetryAt = null;
-        let audioEnabled = false;
-        let audioCtx = null;
-        const telemetryLog = [];
-
-        function easeInOutCubic(t) {
-            return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
-        }
-
-        function easeOutCubic(t) {
-            return 1 - Math.pow(1 - t, 3);
-        }
-
-        function animateGauge(type, fromAngle, toAngle, fromVal, toVal, durationMs, easeFn, onStep, onDone) {
-            const cancelExisting = () => {
-                if (type === 'moisture' && moistureAnimId !== null) {
-                    cancelAnimationFrame(moistureAnimId);
-                    moistureAnimId = null;
-                }
-                if (type === 'temperature' && tempAnimId !== null) {
-                    cancelAnimationFrame(tempAnimId);
-                    tempAnimId = null;
-                }
-            };
-            cancelExisting();
-
-            const startTime = performance.now();
-            function frame(now) {
-                const elapsed = now - startTime;
-                const t = Math.min(1, elapsed / durationMs);
-                const eased = easeFn(t);
-                const angle = fromAngle + (toAngle - fromAngle) * eased;
-                const val = fromVal + (toVal - fromVal) * eased;
-
-                onStep(angle, val);
-
-                if (t < 1) {
-                    const id = requestAnimationFrame(frame);
-                    if (type === 'moisture') moistureAnimId = id;
-                    else tempAnimId = id;
-                } else {
-                    if (type === 'moisture') moistureAnimId = null;
-                    else tempAnimId = null;
-                    if (onDone) onDone();
-                }
-            }
-
-            const id = requestAnimationFrame(frame);
-            if (type === 'moisture') moistureAnimId = id;
-            else tempAnimId = id;
-        }
-
-        const elements = {
-            moistureCard: document.getElementById('moistureCard'),
-            moistureValue: document.getElementById('moistureValue'),
-            moisturePointer: document.getElementById('moisturePointer'),
-            moistureZonePill: document.getElementById('moistureZonePill'),
-            moistureMinMarker: document.getElementById('moistureMinMarker'),
-            moistureMaxMarker: document.getElementById('moistureMaxMarker'),
-            resetMoisturePeaks: document.getElementById('resetMoisturePeaks'),
-            moisturePeakText: document.getElementById('moisturePeakText'),
-
-            temperatureCard: document.getElementById('temperatureCard'),
-            temperatureValue: document.getElementById('temperatureValue'),
-            temperaturePointer: document.getElementById('temperaturePointer'),
-            tempZonePill: document.getElementById('tempZonePill'),
-            tempMinMarker: document.getElementById('tempMinMarker'),
-            tempMaxMarker: document.getElementById('tempMaxMarker'),
-            resetTempPeaks: document.getElementById('resetTempPeaks'),
-            tempPeakText: document.getElementById('tempPeakText'),
-
-            pumpCard: document.getElementById('pumpCard'),
-            pumpBadge: document.getElementById('pumpBadge'),
-            heaterCard: document.getElementById('heaterCard'),
-            heaterBadge: document.getElementById('heaterBadge'),
-
-            alertBadge: document.getElementById('alertBadge'),
-            alertText: document.getElementById('alertText'),
-            alertsIcon: document.getElementById('alertsIcon'),
-            telemetryTimestamp: document.getElementById('telemetryTimestamp'),
-
-            connectionDot: document.getElementById('connectionDot'),
-            connectionText: document.getElementById('connectionText'),
-
-            audioToggle: document.getElementById('audioToggle'),
-            audioIcon: document.getElementById('audioIcon'),
-            themeToggle: document.getElementById('themeToggle'),
-            themeIcon: document.getElementById('themeIcon'),
-            exportCsvBtn: document.getElementById('exportCsvBtn'),
-            exportBtn: document.getElementById('exportBtn'),
-            loadingOverlay: document.getElementById('loadingOverlay'),
-            dashboard: document.getElementById('dashboard'),
-            gaugesRow: document.getElementById('gaugesRow')
-        };
-
-        // Theme management
-        function initTheme() {
-            const savedTheme = localStorage.getItem('kilimofly-theme') || 'light';
-            document.documentElement.setAttribute('data-theme', savedTheme);
-            updateThemeIcon(savedTheme);
-        }
-
-        function updateThemeIcon(theme) {
-            elements.themeIcon.className = theme === 'dark' ? 'ph-bold ph-moon' : 'ph-bold ph-sun';
-        }
-
-        elements.themeToggle.addEventListener('click', () => {
-            const currentTheme = document.documentElement.getAttribute('data-theme');
-            const newTheme = currentTheme === 'dark' ? 'light' : 'dark';
-            document.documentElement.setAttribute('data-theme', newTheme);
-            localStorage.setItem('kilimofly-theme', newTheme);
-            updateThemeIcon(newTheme);
-        });
-
-        // Audio Caution Chime (muted by default)
-        function playCautionChime(isUrgent) {
-            if (!audioEnabled) return;
-            try {
-                if (!audioCtx) {
-                    const AudioCtx = window.AudioContext || window.webkitAudioContext;
-                    if (!AudioCtx) return;
-                    audioCtx = new AudioCtx();
-                }
-                if (audioCtx.state === 'suspended') audioCtx.resume();
-
-                const now = audioCtx.currentTime;
-                const freqs = isUrgent ? [880, 660, 880] : [660, 520];
-                freqs.forEach((freq, idx) => {
-                    const osc = audioCtx.createOscillator();
-                    const gain = audioCtx.createGain();
-                    osc.type = 'sine';
-                    osc.frequency.setValueAtTime(freq, now + idx * 0.14);
-                    gain.gain.setValueAtTime(0.001, now + idx * 0.14);
-                    gain.gain.exponentialRampToValueAtTime(0.06, now + idx * 0.14 + 0.02);
-                    gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.14 + 0.12);
-                    osc.connect(gain);
-                    gain.connect(audioCtx.destination);
-                    osc.start(now + idx * 0.14);
-                    osc.stop(now + idx * 0.14 + 0.13);
-                });
-            } catch (e) {
-                console.debug('Audio chime unavailable:', e);
-            }
-        }
-
-        elements.audioToggle.addEventListener('click', () => {
-            audioEnabled = !audioEnabled;
-            elements.audioIcon.className = audioEnabled ? 'ph-bold ph-speaker-high' : 'ph-bold ph-speaker-slash';
-            elements.audioToggle.title = audioEnabled ? 'Caution chime enabled (click to mute)' : 'Toggle caution chime (muted)';
-        });
-
-        // Export Session CSV
-        elements.exportCsvBtn.addEventListener('click', () => {
-            if (!telemetryLog.length) {
-                alert('No live telemetry recorded in this session yet.');
-                return;
-            }
-            const header = 'timestamp,moisture_pct,temperature_c,pump,heater,alerts\n';
-            const rows = telemetryLog.map(r =>
-                `${r.timestamp},${r.moisture ?? ''},${r.temperature ?? ''},${r.pump},${r.heater},"${String(r.alerts).replace(/"/g, '""')}"`
-            ).join('\n');
-            const blob = new Blob([header + rows], { type: 'text/csv;charset=utf-8;' });
-            const url = URL.createObjectURL(blob);
-            const link = document.createElement('a');
-            const ts = new Date().toISOString().slice(0, 19).replace(/[:-]/g, '').replace('T', '_');
-            link.href = url;
-            link.download = `KilimoFly-Session-${ts}.csv`;
-            link.click();
-            URL.revokeObjectURL(url);
-        });
-
-        // Export Gauges Cutout as PNG
-        elements.exportBtn.addEventListener('click', async () => {
-            const originalHtml = elements.exportBtn.innerHTML;
-            elements.exportBtn.innerHTML = '<i class="ph-bold ph-spinner ph-spin"></i><span>Exporting...</span>';
-            elements.exportBtn.disabled = true;
-
-            try {
-                const canvas = await html2canvas(elements.gaugesRow, {
-                    backgroundColor: null,
-                    scale: 2,
-                    useCORS: true,
-                    logging: false
-                });
-
-                const link = document.createElement('a');
-                const ts = new Date().toISOString().slice(0, 19).replace(/[:-]/g, '').replace('T', '_');
-                link.download = `KilimoFly-Gauges-${ts}.png`;
-                link.href = canvas.toDataURL('image/png');
-                link.click();
-            } catch (err) {
-                console.error('Export error:', err);
-            } finally {
-                elements.exportBtn.innerHTML = originalHtml;
-                elements.exportBtn.disabled = false;
-            }
-        });
-
-        function updateMoistureAtmosphere(clamped) {
-            elements.moistureCard.classList.remove('rain-light', 'rain-steady', 'rain-heavy');
-            if (lastPumpState === 'ON' || clamped > 70) {
-                elements.moistureCard.classList.add('rain-heavy');
-            } else if (clamped >= 60) {
-                elements.moistureCard.classList.add('rain-steady');
-            } else {
-                elements.moistureCard.classList.add('rain-light');
-            }
-        }
-
-        function updateTempAtmosphere(clamped) {
-            elements.temperatureCard.classList.remove('flame-cool', 'flame-optimal', 'flame-hot');
-            if (lastHeaterState === 'ON' || clamped > 33) {
-                elements.temperatureCard.classList.add('flame-hot');
-            } else if (clamped >= 27) {
-                elements.temperatureCard.classList.add('flame-optimal');
-            } else {
-                elements.temperatureCard.classList.add('flame-cool');
-            }
-        }
-
-        function updateMoisturePeaks(clamped) {
-            if (moistureMin === null || clamped < moistureMin) moistureMin = clamped;
-            if (moistureMax === null || clamped > moistureMax) moistureMax = clamped;
-            const minAngle = -130 + (moistureMin / 100) * 260;
-            const maxAngle = -130 + (moistureMax / 100) * 260;
-            elements.moistureMinMarker.setAttribute('transform', `rotate(${minAngle})`);
-            elements.moistureMaxMarker.setAttribute('transform', `rotate(${maxAngle})`);
-            elements.moistureMinMarker.style.display = 'block';
-            elements.moistureMaxMarker.style.display = 'block';
-            elements.moisturePeakText.textContent = `${moistureMin.toFixed(0)}–${moistureMax.toFixed(0)}%`;
-            elements.resetMoisturePeaks.style.display = 'inline-flex';
-        }
-
-        function updateTempPeaks(clamped) {
-            if (tempMin === null || clamped < tempMin) tempMin = clamped;
-            if (tempMax === null || clamped > tempMax) tempMax = clamped;
-            const minAngle = -90 + ((tempMin - 20) / 20) * 180;
-            const maxAngle = -90 + ((tempMax - 20) / 20) * 180;
-            elements.tempMinMarker.setAttribute('transform', `rotate(${minAngle})`);
-            elements.tempMaxMarker.setAttribute('transform', `rotate(${maxAngle})`);
-            elements.tempMinMarker.style.display = 'block';
-            elements.tempMaxMarker.style.display = 'block';
-            elements.tempPeakText.textContent = `${tempMin.toFixed(1)}–${tempMax.toFixed(1)}°`;
-            elements.resetTempPeaks.style.display = 'inline-flex';
-        }
-
-        elements.resetMoisturePeaks.addEventListener('click', () => {
-            moistureMin = lastMoistureVal;
-            moistureMax = lastMoistureVal;
-            if (lastMoistureVal !== null) {
-                updateMoisturePeaks(lastMoistureVal);
-            } else {
-                elements.moistureMinMarker.style.display = 'none';
-                elements.moistureMaxMarker.style.display = 'none';
-                elements.resetMoisturePeaks.style.display = 'none';
-            }
-        });
-
-        elements.resetTempPeaks.addEventListener('click', () => {
-            tempMin = lastTempVal;
-            tempMax = lastTempVal;
-            if (lastTempVal !== null) {
-                updateTempPeaks(lastTempVal);
-            } else {
-                elements.tempMinMarker.style.display = 'none';
-                elements.tempMaxMarker.style.display = 'none';
-                elements.resetTempPeaks.style.display = 'none';
-            }
-        });
-
-        function recordTelemetrySample(isoTs) {
-            lastTelemetryAt = isoTs ? new Date(isoTs) : new Date();
-            updateTimestampDisplay();
-            telemetryLog.push({
-                timestamp: lastTelemetryAt.toISOString(),
-                moisture: lastMoistureVal !== null ? lastMoistureVal.toFixed(1) : '',
-                temperature: lastTempVal !== null ? lastTempVal.toFixed(1) : '',
-                pump: lastPumpState,
-                heater: lastHeaterState,
-                alerts: lastAlertState
-            });
-            if (telemetryLog.length > 5000) telemetryLog.shift();
-        }
-
-        function updateTimestampDisplay() {
-            if (!lastTelemetryAt) return;
-            const timeStr = lastTelemetryAt.toLocaleTimeString([], { hour12: false });
-            const ageSec = (Date.now() - lastTelemetryAt.getTime()) / 1000;
-            if (ageSec > 30) {
-                elements.telemetryTimestamp.textContent = `Stale (${timeStr})`;
-                elements.telemetryTimestamp.classList.add('stale');
-            } else {
-                elements.telemetryTimestamp.textContent = `Last update: ${timeStr}`;
-                elements.telemetryTimestamp.classList.remove('stale');
-            }
-        }
-
-        // Moisture update
-        function updateMoisture(value) {
-            const val = parseFloat(value);
-            if (isNaN(val)) return;
-            hasLiveMoisture = true;
-            diagnosticCancelled = true;
-            const clamped = Math.max(0, Math.min(100, val));
-            lastMoistureVal = clamped;
-
-            elements.moistureValue.textContent = clamped.toFixed(1);
-            const targetAngle = -130 + (clamped / 100) * 260;
-
-            animateGauge(
-                'moisture',
-                currentMoistureAngle,
-                targetAngle,
-                clamped,
-                clamped,
-                900,
-                easeOutCubic,
-                (angle) => {
-                    currentMoistureAngle = angle;
-                    elements.moisturePointer.setAttribute('transform', `rotate(${angle})`);
-                }
-            );
-
-            updateMoistureAtmosphere(clamped);
-            updateMoisturePeaks(clamped);
-
-            if (clamped < 60) {
-                elements.moistureZonePill.className = 'status-pill warn';
-                elements.moistureZonePill.textContent = 'Low Moisture';
-            } else if (clamped <= 70) {
-                elements.moistureZonePill.className = 'status-pill optimal';
-                elements.moistureZonePill.textContent = 'Optimal Range';
-            } else {
-                elements.moistureZonePill.className = 'status-pill alert';
-                elements.moistureZonePill.textContent = 'High Moisture';
-            }
-        }
-
-        // Temperature update
-        function updateTemperature(value) {
-            const val = parseFloat(value);
-            if (isNaN(val)) return;
-            hasLiveTemp = true;
-            diagnosticCancelled = true;
-            const clamped = Math.max(20, Math.min(40, val));
-            lastTempVal = clamped;
-
-            elements.temperatureValue.textContent = clamped.toFixed(1);
-            const targetAngle = -90 + ((clamped - 20) / 20) * 180;
-
-            animateGauge(
-                'temperature',
-                currentTempAngle,
-                targetAngle,
-                clamped,
-                clamped,
-                900,
-                easeOutCubic,
-                (angle) => {
-                    currentTempAngle = angle;
-                    elements.temperaturePointer.setAttribute('transform', `rotate(${angle})`);
-                }
-            );
-
-            updateTempAtmosphere(clamped);
-            updateTempPeaks(clamped);
-
-            if (clamped < 27) {
-                elements.tempZonePill.className = 'status-pill cold';
-                elements.tempZonePill.textContent = 'Cool';
-            } else if (clamped <= 33) {
-                elements.tempZonePill.className = 'status-pill optimal';
-                elements.tempZonePill.textContent = 'Optimal Range';
-            } else {
-                elements.tempZonePill.className = 'status-pill alert';
-                elements.tempZonePill.textContent = 'High Heat';
-            }
-        }
-
-        // Pump update
-        function updatePumpStatus(status) {
-            const isOn = String(status).trim().toUpperCase() === 'ON';
-            lastPumpState = isOn ? 'ON' : 'OFF';
-            if (isOn) {
-                elements.pumpCard.classList.add('active');
-                elements.pumpBadge.className = 'switch-pill on';
-                elements.pumpBadge.querySelector('.badge-text').textContent = 'Running';
-            } else {
-                elements.pumpCard.classList.remove('active');
-                elements.pumpBadge.className = 'switch-pill';
-                elements.pumpBadge.querySelector('.badge-text').textContent = 'Off';
-            }
-            if (lastMoistureVal !== null) updateMoistureAtmosphere(lastMoistureVal);
-        }
-
-        // Heater update
-        function updateHeaterStatus(status) {
-            const isOn = String(status).trim().toUpperCase() === 'ON';
-            lastHeaterState = isOn ? 'ON' : 'OFF';
-            if (isOn) {
-                elements.heaterCard.classList.add('active');
-                elements.heaterBadge.className = 'switch-pill on';
-                elements.heaterBadge.querySelector('.badge-text').textContent = 'Active';
-            } else {
-                elements.heaterCard.classList.remove('active');
-                elements.heaterBadge.className = 'switch-pill';
-                elements.heaterBadge.querySelector('.badge-text').textContent = 'Off';
-            }
-            if (lastTempVal !== null) updateTempAtmosphere(lastTempVal);
-        }
-
-        // Alerts update
-        function updateAlerts(status) {
-            const s = (status || '').trim().toUpperCase();
-            let pillClass = '';
-            let message = 'All systems normal';
-
-            elements.moistureCard.classList.remove('caution-warn', 'caution-alert');
-            elements.temperatureCard.classList.remove('caution-warn', 'caution-alert');
-
-            if (s === 'OK' || !s) {
-                pillClass = '';
-                message = 'All systems normal';
-            } else if (s.includes('LOW MOISTURE')) {
-                pillClass = 'warn';
-                message = 'Notice: Soil moisture is low';
-                elements.moistureCard.classList.add('caution-warn');
-            } else if (s.includes('HIGH MOISTURE')) {
-                pillClass = 'alert';
-                message = 'Alert: Soil moisture is high';
-                elements.moistureCard.classList.add('caution-alert');
-            } else if (s.includes('LOW TEMP')) {
-                pillClass = 'warn';
-                message = 'Notice: Temperature is below target';
-                elements.temperatureCard.classList.add('caution-warn');
-            } else if (s.includes('HIGH TEMP')) {
-                pillClass = 'alert';
-                message = 'Alert: Temperature is above target';
-                elements.temperatureCard.classList.add('caution-alert');
-            }
-
-            if (s && s !== 'OK' && s !== lastAlertState) {
-                playCautionChime(pillClass === 'alert');
-            }
-            lastAlertState = s || 'OK';
-
-            elements.alertBadge.className = `system-badge ${pillClass}`.trim();
-            elements.alertText.textContent = message;
-        }
-
-        function sweepMoistureOnce(onDone) {
-            if (hasLiveMoisture || diagnosticCancelled) {
-                if (onDone) onDone();
-                return;
-            }
-            elements.moistureZonePill.className = 'status-pill';
-            elements.moistureZonePill.textContent = 'Diagnostic Check';
-
-            animateGauge(
-                'moisture',
-                -130,
-                130,
-                0,
-                100,
-                750,
-                easeInOutCubic,
-                (angle, val) => {
-                    if (hasLiveMoisture || diagnosticCancelled) return;
-                    currentMoistureAngle = angle;
-                    elements.moisturePointer.setAttribute('transform', `rotate(${angle})`);
-                    elements.moistureValue.textContent = val.toFixed(1);
-                },
-                () => {
-                    if (hasLiveMoisture || diagnosticCancelled) {
-                        if (onDone) onDone();
-                        return;
-                    }
-                    setTimeout(() => {
-                        if (hasLiveMoisture || diagnosticCancelled) {
-                            if (onDone) onDone();
-                            return;
-                        }
-                        animateGauge(
-                            'moisture',
-                            130,
-                            -130,
-                            100,
-                            0,
-                            650,
-                            easeOutCubic,
-                            (angle, val) => {
-                                if (hasLiveMoisture || diagnosticCancelled) return;
-                                currentMoistureAngle = angle;
-                                elements.moisturePointer.setAttribute('transform', `rotate(${angle})`);
-                                elements.moistureValue.textContent = val.toFixed(1);
-                            },
-                            onDone
-                        );
-                    }, 80);
-                }
-            );
-        }
-
-        function sweepTempOnce(onDone) {
-            if (hasLiveTemp || diagnosticCancelled) {
-                if (onDone) onDone();
-                return;
-            }
-            elements.tempZonePill.className = 'status-pill';
-            elements.tempZonePill.textContent = 'Diagnostic Check';
-
-            animateGauge(
-                'temperature',
-                -90,
-                90,
-                20,
-                40,
-                750,
-                easeInOutCubic,
-                (angle, val) => {
-                    if (hasLiveTemp || diagnosticCancelled) return;
-                    currentTempAngle = angle;
-                    elements.temperaturePointer.setAttribute('transform', `rotate(${angle})`);
-                    elements.temperatureValue.textContent = val.toFixed(1);
-                },
-                () => {
-                    if (hasLiveTemp || diagnosticCancelled) {
-                        if (onDone) onDone();
-                        return;
-                    }
-                    setTimeout(() => {
-                        if (hasLiveTemp || diagnosticCancelled) {
-                            if (onDone) onDone();
-                            return;
-                        }
-                        animateGauge(
-                            'temperature',
-                            90,
-                            -90,
-                            40,
-                            20,
-                            650,
-                            easeOutCubic,
-                            (angle, val) => {
-                                if (hasLiveTemp || diagnosticCancelled) return;
-                                currentTempAngle = angle;
-                                elements.temperaturePointer.setAttribute('transform', `rotate(${angle})`);
-                                elements.temperatureValue.textContent = val.toFixed(1);
-                            },
-                            onDone
-                        );
-                    }, 80);
-                }
-            );
-        }
-
-        // Wake Diagnostic Sweep: Moisture solo -> Temperature solo -> Both together
-        // Runs on refresh after splash screen if no live telemetry has arrived yet
-        function runWakeDiagnostic() {
-            if (!splashDone || diagnosticStarted || diagnosticCancelled) return;
-            if (hasLiveMoisture && hasLiveTemp) return;
-            diagnosticStarted = true;
-
-            // 1. Soil moisture gauge does one full sweep
-            sweepMoistureOnce(() => {
-                if (diagnosticCancelled) return;
-                // 2. Ambient temperature gauge does one full sweep
-                sweepTempOnce(() => {
-                    if (diagnosticCancelled) return;
-                    // 3. Both gauges sweep at the same time
-                    let remaining = 2;
-                    const finishBoth = () => {
-                        remaining--;
-                        if (remaining > 0) return;
-                        if (!hasLiveMoisture) {
-                            currentMoistureAngle = -130;
-                            elements.moisturePointer.setAttribute('transform', 'rotate(-130)');
-                            elements.moistureValue.textContent = '--';
-                            elements.moistureZonePill.className = 'status-pill';
-                            elements.moistureZonePill.textContent = isConnected ? 'Waiting for data' : 'Offline';
-                        }
-                        if (!hasLiveTemp) {
-                            currentTempAngle = -90;
-                            elements.temperaturePointer.setAttribute('transform', 'rotate(-90)');
-                            elements.temperatureValue.textContent = '--';
-                            elements.tempZonePill.className = 'status-pill';
-                            elements.tempZonePill.textContent = isConnected ? 'Waiting for data' : 'Offline';
-                        }
-                    };
-
-                    sweepMoistureOnce(finishBoth);
-                    sweepTempOnce(finishBoth);
-                });
-            });
-        }
-
-        // Connection
-        function setConnectionStatus(connected) {
-            isConnected = connected;
-            if (connected) {
-                elements.connectionDot.classList.add('connected');
-                elements.connectionText.textContent = 'Connected';
-                reconnectAttempts = 0;
-            } else {
-                elements.connectionDot.classList.remove('connected');
-                elements.connectionText.textContent = 'Disconnected';
-                runWakeDiagnostic();
-            }
-        }
-
-        function connectWebSocket() {
-            try {
-                ws = new WebSocket(WS_URL);
-
-                ws.onopen = () => {
-                    setConnectionStatus(true);
-                };
-
-                ws.onclose = () => {
-                    setConnectionStatus(false);
-                    if (reconnectAttempts < maxReconnectAttempts) {
-                        reconnectAttempts++;
-                        const delay = Math.min(1000 * Math.pow(1.5, reconnectAttempts), 20000);
-                        setTimeout(connectWebSocket, delay);
-                    }
-                };
-
-                ws.onerror = () => {
-                    setConnectionStatus(false);
-                };
-
-                ws.onmessage = (event) => {
-                    try {
-                        const payload = JSON.parse(event.data);
-                        handleIncomingData(payload);
-                    } catch (e) {
-                        console.error('Payload parse error:', e);
-                    }
-                };
-            } catch (err) {
-                setConnectionStatus(false);
-            }
-        }
-
-        function handleIncomingData(data) {
-            if (data.type === 'init' && data.data) {
-                const d = data.data;
-                let receivedAny = false;
-                if (d.moisture !== undefined && d.moisture !== '--') {
-                    updateMoisture(d.moisture);
-                    receivedAny = true;
-                }
-                if (d.temperature !== undefined && d.temperature !== '--') {
-                    updateTemperature(d.temperature);
-                    receivedAny = true;
-                }
-                if (d.pump !== undefined) updatePumpStatus(d.pump);
-                if (d.heater !== undefined) updateHeaterStatus(d.heater);
-                if (d.alerts !== undefined) updateAlerts(d.alerts);
-                if (receivedAny) recordTelemetrySample();
-                return;
-            }
-
-            switch (data.topic) {
-                case 'moisture':
-                    updateMoisture(data.value);
-                    recordTelemetrySample(data.timestamp);
-                    break;
-                case 'temperature':
-                    updateTemperature(data.value);
-                    recordTelemetrySample(data.timestamp);
-                    break;
-                case 'pump':
-                    updatePumpStatus(data.value);
-                    recordTelemetrySample(data.timestamp);
-                    break;
-                case 'heater':
-                    updateHeaterStatus(data.value);
-                    recordTelemetrySample(data.timestamp);
-                    break;
-                case 'alerts':
-                    updateAlerts(data.value);
-                    recordTelemetrySample(data.timestamp);
-                    break;
-            }
-        }
-
-        function initMoistureRain() {
-            const card = document.getElementById('moistureCard');
-            const shadowsContainer = document.getElementById('moistureRainShadows');
-            const dropsContainer = document.getElementById('moistureRainDrops');
-            if (!card || !shadowsContainer || !dropsContainer) return;
-
-            const updateRainTravel = () => {
-                card.style.setProperty('--rain-travel', `${card.clientHeight || 420}px`);
-            };
-            updateRainTravel();
-            if (typeof ResizeObserver !== 'undefined') {
-                new ResizeObserver(updateRainTravel).observe(card);
-            } else {
-                window.addEventListener('resize', updateRainTravel);
-            }
-
-            const dropCount = 100;
-            const shadowFrag = document.createDocumentFragment();
-            const dropFrag = document.createDocumentFragment();
-
-            for (let i = 0; i < dropCount; i++) {
-                const x = Math.random();
-                const y = Math.random();
-                const dropSize = 3 + Math.floor(Math.random() * 12) + 1;
-                const dropTime = 5 + Math.floor(Math.random() * 24) + 1;
-                const dropWidth = dropSize;
-                const dropStretch = (3 * dropSize) / dropTime;
-                const dropDuration = (Math.random() * 50) + 1;
-                const dropDelay = -(Math.random() * dropDuration);
-                const dropHeight = dropWidth + dropStretch;
-
-                const drop = document.createElement('div');
-                drop.className = 'rain-drop';
-                drop.style.left = `${(x * 100).toFixed(2)}%`;
-                drop.style.top = `${(y * 100).toFixed(2)}%`;
-                drop.style.width = `${dropWidth}px`;
-                drop.style.height = `${dropHeight.toFixed(2)}px`;
-                drop.style.backgroundSize = `${dropWidth}px ${dropHeight.toFixed(2)}px`;
-                drop.style.backgroundPosition = `${(x * 100).toFixed(2)}% ${(y * 100).toFixed(2)}%`;
-                drop.style.animation = `${dropDuration.toFixed(2)}s streaking infinite linear`;
-                drop.style.animationDelay = `${dropDelay.toFixed(2)}s`;
-
-                const shadow = document.createElement('div');
-                shadow.className = 'rain-shadow';
-                shadow.style.left = `${(x * 100).toFixed(2)}%`;
-                shadow.style.top = `${(y * 100).toFixed(2)}%`;
-                shadow.style.width = `${Math.max(1, dropWidth - 4)}px`;
-                shadow.style.height = `${Math.max(2, dropHeight - 1).toFixed(2)}px`;
-                shadow.style.animation = `${dropDuration.toFixed(2)}s streaking infinite linear`;
-                shadow.style.animationDelay = `${dropDelay.toFixed(2)}s`;
-
-                shadowFrag.appendChild(shadow);
-                dropFrag.appendChild(drop);
-            }
-
-            shadowsContainer.appendChild(shadowFrag);
-            dropsContainer.appendChild(dropFrag);
-        }
-
-        function initGaugeScales() {
-            const svgNS = 'http://www.w3.org/2000/svg';
-
-            // Moisture: 0-100% over 260° (140° to 400°), 50 intervals = every 2%
-            const moistureTicks = document.getElementById('moistureTicks');
-            if (moistureTicks) {
-                const cx = 170, cy = 170, rOuter = 110;
-                for (let i = 0; i <= 50; i++) {
-                    const deg = 140 + (i / 50) * 260;
-                    const rad = (deg * Math.PI) / 180;
-                    const isMajor = i % 10 === 0;
-                    const isMedium = !isMajor && i % 5 === 0;
-                    const rInner = isMajor ? 94 : (isMedium ? 99 : 104);
-
-                    const line = document.createElementNS(svgNS, 'line');
-                    line.setAttribute('x1', (cx + rInner * Math.cos(rad)).toFixed(2));
-                    line.setAttribute('y1', (cy + rInner * Math.sin(rad)).toFixed(2));
-                    line.setAttribute('x2', (cx + rOuter * Math.cos(rad)).toFixed(2));
-                    line.setAttribute('y2', (cy + rOuter * Math.sin(rad)).toFixed(2));
-                    line.setAttribute('class', isMajor ? 'gauge-tick major' : (isMedium ? 'gauge-tick medium' : 'gauge-tick minor'));
-                    moistureTicks.appendChild(line);
-                }
-            }
-
-            // Temperature: 20-40°C over 180° (180° to 360°), 40 intervals = every 0.5°C
-            const tempTicks = document.getElementById('tempTicks');
-            if (tempTicks) {
-                const cx = 170, cy = 185, rOuter = 110;
-                for (let i = 0; i <= 40; i++) {
-                    const deg = 180 + (i / 40) * 180;
-                    const rad = (deg * Math.PI) / 180;
-                    const isMajor = i % 10 === 0;
-                    const isMedium = !isMajor && i % 2 === 0;
-                    const rInner = isMajor ? 94 : (isMedium ? 100 : 105);
-
-                    const line = document.createElementNS(svgNS, 'line');
-                    line.setAttribute('x1', (cx + rInner * Math.cos(rad)).toFixed(2));
-                    line.setAttribute('y1', (cy + rInner * Math.sin(rad)).toFixed(2));
-                    line.setAttribute('x2', (cx + rOuter * Math.cos(rad)).toFixed(2));
-                    line.setAttribute('y2', (cy + rOuter * Math.sin(rad)).toFixed(2));
-                    line.setAttribute('class', isMajor ? 'gauge-tick major' : (isMedium ? 'gauge-tick medium' : 'gauge-tick minor'));
-                    tempTicks.appendChild(line);
-                }
-            }
-        }
-
-        document.addEventListener('DOMContentLoaded', () => {
-            initTheme();
-            initGaugeScales();
-            initMoistureRain();
-            connectWebSocket();
-            setInterval(updateTimestampDisplay, 5000);
-            setTimeout(() => {
-                elements.loadingOverlay.classList.add('hidden');
-                setTimeout(() => {
-                    splashDone = true;
-                    if (!hasLiveMoisture && !hasLiveTemp) {
-                        runWakeDiagnostic();
-                    }
-                }, 350);
-            }, 300);
-        });
-    </script>
+    <!-- Drawer Backdrop -->
+    <div class="drawer-backdrop" id="drawerBackdrop"></div>
+
+    <!-- Thresholds & Crop Profiles Drawer -->
+    <aside class="side-drawer" id="settingsDrawer" aria-label="Thresholds and Crop Profiles">
+        <div class="drawer-header">
+            <h3>Thresholds &amp; Crop Profiles</h3>
+            <button class="btn-ghost" id="closeSettingsDrawer" style="height:32px;padding:0 10px;">
+                <i class="ph-bold ph-x"></i>
+            </button>
+        </div>
+        <div class="drawer-body">
+            <div class="threshold-field">
+                <label>Crop Profile Presets</label>
+                <div class="profile-grid" id="profileGrid">
+                    <button class="profile-chip active" data-profile="vegetative">Vegetative<br><small>60–70% • 27–33°C</small></button>
+                    <button class="profile-chip" data-profile="seedling">Seedling<br><small>68–80% • 24–29°C</small></button>
+                    <button class="profile-chip" data-profile="flowering">Flowering<br><small>50–62% • 22–28°C</small></button>
+                    <button class="profile-chip" data-profile="mushroom">Mushroom House<br><small>80–92% • 18–24°C</small></button>
+                </div>
+            </div>
+            <div class="threshold-field">
+                <label>Soil Moisture Target (% VWC)</label>
+                <div class="threshold-row">
+                    <input type="number" class="threshold-input" id="inputMoistureMin" min="0" max="99" step="1" value="60">
+                    <input type="number" class="threshold-input" id="inputMoistureMax" min="1" max="100" step="1" value="70">
+                </div>
+            </div>
+            <div class="threshold-field">
+                <label>Ambient Temperature Target (°C)</label>
+                <div class="threshold-row">
+                    <input type="number" class="threshold-input" id="inputTempMin" min="20" max="39" step="0.5" value="27">
+                    <input type="number" class="threshold-input" id="inputTempMax" min="21" max="40" step="0.5" value="33">
+                </div>
+            </div>
+            <button class="btn-primary" id="saveThresholdsBtn">Apply &amp; Sync Thresholds</button>
+            <div id="thresholdStatusMsg" style="font-size:12px;color:var(--text-muted);"></div>
+        </div>
+    </aside>
+
+    <!-- Incident & SMS Dispatch Drawer -->
+    <aside class="side-drawer" id="incidentsDrawer" aria-label="Incident and SMS History">
+        <div class="drawer-header">
+            <h3>Incident &amp; SMS Log</h3>
+            <button class="btn-ghost" id="closeIncidentsDrawer" style="height:32px;padding:0 10px;">
+                <i class="ph-bold ph-x"></i>
+            </button>
+        </div>
+        <div class="drawer-body" id="incidentsList">
+            <div style="font-size:13px;color:var(--text-muted);">No incidents recorded yet.</div>
+        </div>
+    </aside>
+
+    <!-- Manual Actuator Override Modal -->
+    <div class="modal-card" id="overrideModal" role="dialog" aria-modal="true" aria-labelledby="overrideModalTitle">
+        <h3 id="overrideModalTitle" style="font-size:16px;font-weight:800;color:var(--text-heading);">Confirm Actuator Override</h3>
+        <p id="overrideModalDesc" style="font-size:13px;color:var(--text-body);line-height:1.5;"></p>
+        <div id="overrideStatusMsg" style="font-size:12px;color:var(--zone-dry);display:none;"></div>
+        <div class="modal-actions">
+            <button class="btn-secondary" id="cancelOverrideBtn">Cancel</button>
+            <button class="btn-primary" id="confirmOverrideBtn">Confirm</button>
+        </div>
+    </div>
+
+    <!-- Modular Application Script -->
+    <script type="module" src="scripts/app.js"></script>
 </body>
 </html>
