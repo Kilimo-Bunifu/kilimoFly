@@ -45,11 +45,11 @@
                     <i class="ph-bold ph-clock-counter-clockwise"></i>
                     <span>Replay</span>
                 </button>
-                <button class="btn-ghost no-export" id="incidentsToggle" title="Incident & SMS log">
-                    <i class="ph-bold ph-bell-ringing"></i>
-                    <span>Incidents</span>
+                <button class="btn-ghost no-export" id="incidentsToggle" title="Important system logs">
+                    <i class="ph-bold ph-list-bullets"></i>
+                    <span>Logs</span>
                 </button>
-                <button class="btn-ghost no-export" id="settingsToggle" title="Thresholds & crop profiles">
+                <button class="btn-ghost no-export" id="settingsToggle" title="Target thresholds">
                     <i class="ph-bold ph-sliders-horizontal"></i>
                     <span>Thresholds</span>
                 </button>
@@ -146,9 +146,9 @@
                     <span class="session-stat-label">Session</span>
                     <span class="session-stat-val" id="sessionUptime">00:00</span>
                 </div>
-                <button class="profile-pill-btn no-export" id="activeProfileBtn" title="Change crop profile">
-                    <i class="ph-bold ph-plant"></i>
-                    <span id="activeProfileLabel">Vegetative</span>
+                <button class="profile-pill-btn no-export" id="activeProfileBtn" title="Configure target thresholds">
+                    <i class="ph-bold ph-sliders-horizontal"></i>
+                    <span id="activeProfileLabel">60–70% • 27–33°C</span>
                 </button>
             </div>
         </section>
@@ -457,24 +457,15 @@
     <!-- Drawer Backdrop -->
     <div class="drawer-backdrop" id="drawerBackdrop"></div>
 
-    <!-- Thresholds & Crop Profiles Drawer -->
-    <aside class="side-drawer" id="settingsDrawer" aria-label="Thresholds and Crop Profiles">
+    <!-- Target Thresholds Drawer -->
+    <aside class="side-drawer" id="settingsDrawer" aria-label="Target Thresholds">
         <div class="drawer-header">
-            <h3>Thresholds &amp; Crop Profiles</h3>
+            <h3>Target Thresholds</h3>
             <button class="btn-ghost" id="closeSettingsDrawer" style="height:32px;padding:0 10px;">
                 <i class="ph-bold ph-x"></i>
             </button>
         </div>
         <div class="drawer-body">
-            <div class="threshold-field">
-                <label>Crop Profile Presets</label>
-                <div class="profile-grid" id="profileGrid">
-                    <button class="profile-chip active" data-profile="vegetative">Vegetative<br><small>60–70% • 27–33°C</small></button>
-                    <button class="profile-chip" data-profile="seedling">Seedling<br><small>68–80% • 24–29°C</small></button>
-                    <button class="profile-chip" data-profile="flowering">Flowering<br><small>50–62% • 22–28°C</small></button>
-                    <button class="profile-chip" data-profile="mushroom">Mushroom House<br><small>80–92% • 18–24°C</small></button>
-                </div>
-            </div>
             <div class="threshold-field">
                 <label>Soil Moisture Target (% VWC)</label>
                 <div class="threshold-row">
@@ -494,16 +485,16 @@
         </div>
     </aside>
 
-    <!-- Incident & SMS Dispatch Drawer -->
-    <aside class="side-drawer" id="incidentsDrawer" aria-label="Incident and SMS History">
+    <!-- Important Logs Drawer -->
+    <aside class="side-drawer" id="incidentsDrawer" aria-label="Important System Logs">
         <div class="drawer-header">
-            <h3>Incident &amp; SMS Log</h3>
+            <h3>Important Logs</h3>
             <button class="btn-ghost" id="closeIncidentsDrawer" style="height:32px;padding:0 10px;">
                 <i class="ph-bold ph-x"></i>
             </button>
         </div>
         <div class="drawer-body" id="incidentsList">
-            <div style="font-size:13px;color:var(--text-muted);">No incidents recorded yet.</div>
+            <div style="font-size:13px;color:var(--text-muted);">No important events recorded yet.</div>
         </div>
     </aside>
 

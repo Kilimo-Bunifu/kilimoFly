@@ -74,15 +74,7 @@ MOISTURE_MAX = 70.0
 TEMP_MIN = 27.0
 TEMP_MAX = 33.0
 
-CROP_PROFILES = {
-    'vegetative': {'label': 'Vegetative', 'moisture_min': 60.0, 'moisture_max': 70.0, 'temp_min': 27.0, 'temp_max': 33.0},
-    'seedling': {'label': 'Seedling', 'moisture_min': 68.0, 'moisture_max': 80.0, 'temp_min': 24.0, 'temp_max': 29.0},
-    'flowering': {'label': 'Flowering', 'moisture_min': 50.0, 'moisture_max': 62.0, 'temp_min': 22.0, 'temp_max': 28.0},
-    'mushroom': {'label': 'Mushroom House', 'moisture_min': 80.0, 'moisture_max': 92.0, 'temp_min': 18.0, 'temp_max': 24.0},
-}
-
-thresholds: Dict[str, object] = {
-    'profile': 'vegetative',
+thresholds: Dict[str, float] = {
     'moisture_min': MOISTURE_MIN,
     'moisture_max': MOISTURE_MAX,
     'temp_min': TEMP_MIN,
@@ -256,45 +248,30 @@ async def logs_handler(request: web.Request) -> web.Response:
 
 async def config_handler(request: web.Request) -> web.Response:
     if request.method == 'GET':
-        return web.json_response({
-            'thresholds': dict(thresholds),
-            'profiles': CROP_PROFILES,
-        })
+        return web.json_response({'thresholds': dict(thresholds)})
 
     try:
         payload = await request.json()
     except Exception:
         return web.json_response({'error': 'Invalid JSON payload'}, status=400)
 
-    profile = str(payload.get('profile', thresholds.get('profile', 'custom'))).lower()
-    if profile in CROP_PROFILES and 'moisture_min' not in payload:
-        preset = CROP_PROFILES[profile]
-        thresholds.update({
-            'profile': profile,
-            'moisture_min': preset['moisture_min'],
-            'moisture_max': preset['moisture_max'],
-            'temp_min': preset['temp_min'],
-            'temp_max': preset['temp_max'],
-        })
-    else:
-        try:
-            m_min = float(payload.get('moisture_min', thresholds['moisture_min']))
-            m_max = float(payload.get('moisture_max', thresholds['moisture_max']))
-            t_min = float(payload.get('temp_min', thresholds['temp_min']))
-            t_max = float(payload.get('temp_max', thresholds['temp_max']))
-        except (TypeError, ValueError):
-            return web.json_response({'error': 'Numeric threshold values required'}, status=400)
+    try:
+        m_min = float(payload.get('moisture_min', thresholds['moisture_min']))
+        m_max = float(payload.get('moisture_max', thresholds['moisture_max']))
+        t_min = float(payload.get('temp_min', thresholds['temp_min']))
+        t_max = float(payload.get('temp_max', thresholds['temp_max']))
+    except (TypeError, ValueError):
+        return web.json_response({'error': 'Numeric threshold values required'}, status=400)
 
-        if not (0 <= m_min < m_max <= 100) or not (20 <= t_min < t_max <= 40):
-            return web.json_response({'error': 'Invalid threshold bounds'}, status=400)
+    if not (0 <= m_min < m_max <= 100) or not (20 <= t_min < t_max <= 40):
+        return web.json_response({'error': 'Invalid threshold bounds'}, status=400)
 
-        thresholds.update({
-            'profile': profile if profile in CROP_PROFILES else 'custom',
-            'moisture_min': m_min,
-            'moisture_max': m_max,
-            'temp_min': t_min,
-            'temp_max': t_max,
-        })
+    thresholds.update({
+        'moisture_min': m_min,
+        'moisture_max': m_max,
+        'temp_min': t_min,
+        'temp_max': t_max,
+    })
 
     broadcast_to_websockets(json.dumps({'type': 'config', 'data': dict(thresholds)}))
     return web.json_response({'status': 'ok', 'thresholds': dict(thresholds)})
@@ -378,7 +355,6 @@ async def websocket_handler(request: web.Request) -> web.WebSocketResponse:
             'type': 'init',
             'data': current_values,
             'thresholds': dict(thresholds),
-            'profiles': CROP_PROFILES,
             'incidents': list(reversed(incident_logs)),
             'logs': list(value_logs)[-120:],
             'last_mqtt_at': last_mqtt_at,

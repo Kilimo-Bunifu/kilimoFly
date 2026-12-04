@@ -37,7 +37,6 @@ let diagnosticStarted = false;
 let diagnosticCancelled = false;
 
 let thresholds = {
-    profile: 'vegetative',
     moisture_min: 60,
     moisture_max: 70,
     temp_min: 27,
@@ -148,7 +147,6 @@ const el = {
     settingsToggle: document.getElementById('settingsToggle'),
     settingsDrawer: document.getElementById('settingsDrawer'),
     closeSettingsDrawer: document.getElementById('closeSettingsDrawer'),
-    profileGrid: document.getElementById('profileGrid'),
     inputMoistureMin: document.getElementById('inputMoistureMin'),
     inputMoistureMax: document.getElementById('inputMoistureMax'),
     inputTempMin: document.getElementById('inputTempMin'),
@@ -286,7 +284,7 @@ el.exportCsvBtn.addEventListener('click', () => {
 el.exportBtn.addEventListener('click', async () => {
     el.exportBtn.disabled = true;
     const nowStr = new Date().toLocaleString();
-    el.exportWatermark.textContent = `Kilimo Fly • ${nowStr} • Profile: ${el.activeProfileLabel.textContent} • ${el.connectionText.textContent}`;
+    el.exportWatermark.textContent = `Kilimo Fly • ${nowStr} • Targets: ${el.activeProfileLabel.textContent} • ${el.connectionText.textContent}`;
     el.dashboard.classList.add('exporting');
 
     try {
@@ -338,7 +336,7 @@ el.incidentsToggle.addEventListener('click', () => {
     el.incidentsDrawer.classList.add('open');
 });
 
-// Crop Profiles & Threshold Sync
+// Threshold Sync
 function applyThresholdsUI(cfg) {
     thresholds = { ...thresholds, ...cfg };
     updateGaugeThresholdGeometry(thresholds);
@@ -348,46 +346,14 @@ function applyThresholdsUI(cfg) {
     el.inputTempMin.value = thresholds.temp_min;
     el.inputTempMax.value = thresholds.temp_max;
 
-    const profileNames = {
-        vegetative: 'Vegetative',
-        seedling: 'Seedling',
-        flowering: 'Flowering',
-        mushroom: 'Mushroom House',
-        custom: 'Custom',
-    };
-    el.activeProfileLabel.textContent = profileNames[thresholds.profile] || 'Custom';
-
-    el.profileGrid.querySelectorAll('.profile-chip').forEach(btn => {
-        btn.classList.toggle('active', btn.dataset.profile === thresholds.profile);
-    });
+    el.activeProfileLabel.textContent = `${thresholds.moisture_min}–${thresholds.moisture_max}% • ${thresholds.temp_min}–${thresholds.temp_max}°C`;
 
     if (lastMoistureVal !== null) evaluateMoistureZone(lastMoistureVal);
     if (lastTempVal !== null) evaluateTempZone(lastTempVal);
 }
 
-el.profileGrid.addEventListener('click', async (e) => {
-    const chip = e.target.closest('.profile-chip');
-    if (!chip) return;
-    const profile = chip.dataset.profile;
-    try {
-        const res = await fetch('/api/config', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ profile }),
-        });
-        const data = await res.json();
-        if (res.ok && data.thresholds) {
-            applyThresholdsUI(data.thresholds);
-            el.thresholdStatusMsg.textContent = `Applied ${el.activeProfileLabel.textContent} profile.`;
-        }
-    } catch (err) {
-        el.thresholdStatusMsg.textContent = 'Failed to sync profile with server.';
-    }
-});
-
 el.saveThresholdsBtn.addEventListener('click', async () => {
     const payload = {
-        profile: 'custom',
         moisture_min: parseFloat(el.inputMoistureMin.value),
         moisture_max: parseFloat(el.inputMoistureMax.value),
         temp_min: parseFloat(el.inputTempMin.value),
@@ -402,7 +368,7 @@ el.saveThresholdsBtn.addEventListener('click', async () => {
         const data = await res.json();
         if (res.ok && data.thresholds) {
             applyThresholdsUI(data.thresholds);
-            el.thresholdStatusMsg.textContent = 'Thresholds synced across dashboard & alerts.';
+            el.thresholdStatusMsg.textContent = 'Thresholds synced across dashboard.';
         } else {
             el.thresholdStatusMsg.textContent = data.error || 'Invalid threshold bounds.';
         }
@@ -452,26 +418,25 @@ el.confirmOverrideBtn.addEventListener('click', async () => {
     }
 });
 
-// Incidents List Rendering
+// Important Logs Rendering
 function renderIncidents() {
     if (!incidents.length) {
-        el.incidentsList.innerHTML = '<div style="font-size:13px;color:var(--text-muted);">No incidents recorded yet.</div>';
+        el.incidentsList.innerHTML = '<div style="font-size:13px;color:var(--text-muted);">No important events recorded yet.</div>';
         return;
     }
     el.incidentsList.innerHTML = incidents.slice(0, 40).map(item => {
         const ts = new Date(item.timestamp).toLocaleTimeString([], { hour12: false });
-        const smsBadge = item.sms_sent ? 'SMS Sent' : 'Logged';
         const isOk = item.state === 'OK';
         const color = isOk ? 'var(--primary)' : 'var(--temp-hot)';
         return `
             <div class="incident-item">
                 <div class="incident-top">
                     <span style="color:${color};">${item.state}</span>
-                    <span style="font-size:11px;color:var(--text-muted);">${smsBadge}</span>
+                    <span style="font-size:11px;color:var(--text-muted);">${ts}</span>
                 </div>
                 <div class="incident-meta">
-                    <span>${ts}</span>
-                    <span>M: ${item.moisture}% • T: ${item.temperature}°C</span>
+                    <span>Moisture: ${item.moisture}%</span>
+                    <span>Temp: ${item.temperature}°C</span>
                 </div>
             </div>
         `;
