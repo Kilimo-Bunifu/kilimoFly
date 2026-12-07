@@ -1883,21 +1883,27 @@
             position: fixed;
             top: 50%;
             left: 50%;
-            transform: translate(-50%, -50%) scale(0.95);
+            transform: translate(-50%, -48%) scale(0.94);
             width: min(380px, 92vw);
             background: var(--surface);
             border: 1px solid var(--hairline-border);
             border-radius: 20px;
             padding: 22px;
             z-index: 110;
-            display: none;
+            display: flex;
             flex-direction: column;
             gap: 14px;
             box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35);
+            opacity: 0;
+            visibility: hidden;
+            pointer-events: none;
+            transition: opacity 0.22s ease, transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), visibility 0.22s ease;
         }
 
         .modal-card.open {
-            display: flex;
+            opacity: 1;
+            visibility: visible;
+            pointer-events: auto;
             transform: translate(-50%, -50%) scale(1);
         }
 
@@ -1941,5 +1947,570 @@
             }
             .session-summary-card {
                 flex-wrap: wrap;
+            }
+        }
+
+
+        /* =========================================================
+           V3 UI ELEVATIONS: OVERFLOW MENU, ENVELOPE PLOT, FOCUS MODE
+           ========================================================= */
+
+        /* Header Overflow Menu */
+        .overflow-menu-wrap {
+            position: relative;
+        }
+
+        .overflow-popover {
+            position: absolute;
+            top: calc(100% + 8px);
+            right: 0;
+            min-width: 205px;
+            background: var(--surface);
+            border: 1px solid var(--hairline-border);
+            border-radius: 16px;
+            padding: 6px;
+            box-shadow: 0 14px 36px rgba(0, 0, 0, 0.22);
+            display: none;
+            flex-direction: column;
+            gap: 2px;
+            z-index: 80;
+        }
+
+        .overflow-popover.open {
+            display: flex;
+            animation: popIn 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+
+        @keyframes popIn {
+            from { opacity: 0; transform: translateY(-4px) scale(0.97); }
+            to { opacity: 1; transform: translateY(0) scale(1); }
+        }
+
+        .overflow-item {
+            width: 100%;
+            height: 36px;
+            padding: 0 10px;
+            border-radius: 10px;
+            background: transparent;
+            color: var(--text-body);
+            font-size: 12.5px;
+            font-weight: 600;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            cursor: pointer;
+            text-align: left;
+            transition: background 0.15s ease, color 0.15s ease;
+        }
+
+        .overflow-item:hover {
+            background: var(--surface-subtle);
+            color: var(--text-heading);
+        }
+
+        .overflow-divider {
+            height: 1px;
+            background: var(--hairline-border);
+            margin: 4px 6px;
+        }
+
+        /* 2D Operating Envelope Mini-Plot */
+        .envelope-mini-wrap {
+            flex-shrink: 0;
+            display: flex;
+            align-items: center;
+        }
+
+        .envelope-svg {
+            width: 84px;
+            height: 48px;
+            display: block;
+        }
+
+        .envelope-bg {
+            fill: var(--surface-subtle);
+            stroke: var(--hairline-border);
+            stroke-width: 1;
+        }
+
+        .envelope-target {
+            fill: rgba(45, 106, 79, 0.22);
+            stroke: var(--primary);
+            stroke-width: 1;
+            stroke-dasharray: 2 2;
+        }
+
+        .envelope-trail {
+            fill: none;
+            stroke: var(--text-muted);
+            stroke-width: 1.2;
+            stroke-linecap: round;
+            stroke-linejoin: round;
+            opacity: 0.65;
+        }
+
+        .envelope-dot {
+            fill: var(--primary);
+            stroke: var(--surface);
+            stroke-width: 1.2;
+            transition: cx 0.4s ease, cy 0.4s ease, fill 0.3s ease;
+        }
+
+        .envelope-dot.out-of-band {
+            fill: var(--zone-dry);
+        }
+
+        /* Dual-Row OLED Deviation & Offline Skeleton */
+        .dial-delta {
+            font-family: var(--font-mono);
+            font-size: 9px;
+            font-weight: 700;
+            letter-spacing: 0.06em;
+            margin-top: 2px;
+            color: var(--text-muted);
+            text-transform: uppercase;
+        }
+
+        .dial-delta.in-band { color: #34D399; }
+        .dial-delta.above { color: #F87171; }
+        .dial-delta.below { color: #FBBF24; }
+        .dial-delta.cached { color: #38BDF8; }
+
+        .skeleton-pulse {
+            display: inline-block;
+            animation: skeletonBlink 1.5s ease-in-out infinite;
+        }
+
+        @keyframes skeletonBlink {
+            0%, 100% { opacity: 0.45; }
+            50% { opacity: 0.95; }
+        }
+
+        /* Interactive Sparkline Hover Tooltip & Clickable Target Bugs */
+        .sparkline-wrap {
+            position: relative;
+            display: flex;
+            align-items: center;
+        }
+
+        .sparkline-svg {
+            cursor: crosshair;
+        }
+
+        .sparkline-hover-dot {
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.12s ease;
+        }
+
+        .sparkline-tooltip {
+            position: absolute;
+            bottom: calc(100% + 6px);
+            left: 50%;
+            transform: translateX(-50%);
+            padding: 3px 7px;
+            border-radius: 6px;
+            background: var(--surface);
+            color: var(--text-heading);
+            border: 1px solid var(--hairline-border);
+            font-family: var(--font-mono);
+            font-size: 10px;
+            font-weight: 700;
+            white-space: nowrap;
+            pointer-events: none;
+            opacity: 0;
+            transition: opacity 0.12s ease;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+            z-index: 20;
+        }
+
+        .sparkline-tooltip.visible {
+            opacity: 1;
+        }
+
+        .target-bug {
+            cursor: pointer;
+        }
+
+        /* Focus / Kiosk Mode */
+        .focus-exit-pill {
+            display: none;
+            position: fixed;
+            top: 14px;
+            right: 18px;
+            z-index: 85;
+            height: 32px;
+            padding: 0 12px;
+            border-radius: 999px;
+            background: var(--surface);
+            color: var(--text-heading);
+            border: 1px solid var(--hairline-border);
+            font-size: 11.5px;
+            font-weight: 700;
+            align-items: center;
+            gap: 6px;
+            cursor: pointer;
+            box-shadow: var(--shadow-subtle);
+            opacity: 0.72;
+            transition: opacity 0.2s ease;
+        }
+
+        .focus-exit-pill:hover {
+            opacity: 1;
+        }
+
+        body.focus-mode .header,
+        body.focus-mode .footer-status,
+        body.focus-mode .playback-bar {
+            display: none !important;
+        }
+
+        body.focus-mode .focus-exit-pill {
+            display: inline-flex;
+        }
+
+
+        /* =========================================================
+           V4: MOBILE RESPONSIVENESS, TOUCH ERGONOMICS & MICROANIMATIONS
+           ========================================================= */
+
+        /* Touch & Safe-Area Ergonomics */
+        button,
+        .btn-ghost,
+        .btn-primary,
+        .btn-secondary,
+        .actuator-override-btn,
+        .profile-pill-btn,
+        .peak-reset-btn,
+        .overflow-item,
+        .focus-exit-pill {
+            -webkit-tap-highlight-color: transparent;
+            touch-action: manipulation;
+        }
+
+        .viewport {
+            padding-top: max(clamp(12px, 2vw, 24px), env(safe-area-inset-top));
+            padding-bottom: max(clamp(14px, 2vw, 24px), env(safe-area-inset-bottom));
+            padding-left: max(clamp(12px, 3vw, 36px), env(safe-area-inset-left));
+            padding-right: max(clamp(12px, 3vw, 36px), env(safe-area-inset-right));
+        }
+
+        .side-drawer {
+            padding-top: max(20px, env(safe-area-inset-top));
+            padding-bottom: max(20px, env(safe-area-inset-bottom));
+        }
+
+        .drawer-body {
+            overscroll-behavior-y: contain;
+        }
+
+        /* Hover lift only on devices with fine hover pointers */
+        @media (hover: none) {
+            .btn-ghost:hover,
+            .actuator-card:hover {
+                transform: none;
+                box-shadow: var(--shadow-subtle);
+            }
+        }
+
+        /* Microanimations */
+        .btn-ghost.spinning i {
+            animation: spinOnce 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+
+        .status-pill,
+        .switch-pill {
+            transition: background 0.28s ease, color 0.28s ease, transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+
+        .status-pill.pill-pop,
+        .switch-pill.pill-pop {
+            animation: pillPop 0.38s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+
+        @keyframes pillPop {
+            0% { transform: scale(0.9); }
+            50% { transform: scale(1.07); }
+            100% { transform: scale(1); }
+        }
+
+        .live-dot.connected {
+            animation: liveBreath 2.4s ease-in-out infinite;
+        }
+
+        @keyframes liveBreath {
+            0%, 100% { box-shadow: 0 0 0 0 rgba(45, 106, 79, 0.45), 0 0 6px var(--primary); }
+            50% { box-shadow: 0 0 0 4px rgba(45, 106, 79, 0), 0 0 10px var(--primary); }
+        }
+
+        .playback-bar.active {
+            animation: playbackSlideIn 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+
+        @keyframes playbackSlideIn {
+            from { opacity: 0; transform: translateY(-8px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .overflow-popover.open .overflow-item {
+            animation: menuItemFade 0.22s cubic-bezier(0.22, 1, 0.36, 1) both;
+        }
+
+        .overflow-popover.open .overflow-item:nth-child(1) { animation-delay: 0.02s; }
+        .overflow-popover.open .overflow-item:nth-child(2) { animation-delay: 0.04s; }
+        .overflow-popover.open .overflow-item:nth-child(3) { animation-delay: 0.06s; }
+        .overflow-popover.open .overflow-item:nth-child(5) { animation-delay: 0.08s; }
+        .overflow-popover.open .overflow-item:nth-child(6) { animation-delay: 0.10s; }
+
+        @keyframes menuItemFade {
+            from { opacity: 0; transform: translateX(4px); }
+            to { opacity: 1; transform: translateX(0); }
+        }
+
+        .incident-item {
+            animation: incidentEnter 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+        }
+
+        @keyframes incidentEnter {
+            from { opacity: 0; transform: translateY(6px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .sparkline-svg {
+            touch-action: none;
+        }
+
+        .actuator-text {
+            min-width: 0;
+        }
+
+        .actuator-text h3,
+        .actuator-text p,
+        .actuator-runtime {
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        /* Mobile Breakpoints */
+        @media (max-width: 640px) {
+            .header {
+                gap: 10px;
+            }
+
+            .header-actions {
+                display: flex;
+                flex-wrap: wrap;
+                align-items: center;
+                justify-content: space-between;
+                gap: 8px;
+            }
+
+            .live-tag {
+                min-height: 38px;
+                padding: 6px 12px;
+            }
+
+            .btn-ghost {
+                min-height: 38px;
+                height: 38px;
+                padding: 0 12px;
+            }
+
+            .overflow-popover {
+                right: 0;
+                max-width: calc(100vw - 24px);
+            }
+
+            .overflow-item {
+                height: 42px;
+                font-size: 13px;
+            }
+
+            .actuator-card {
+                padding: 12px 14px;
+                gap: 10px;
+            }
+
+            .actuator-override-btn {
+                min-width: 36px;
+                min-height: 36px;
+                height: 36px;
+                padding: 0 10px;
+            }
+
+            .switch-pill {
+                padding: 6px 12px;
+                font-size: 12px;
+            }
+
+            .session-summary-card {
+                display: grid;
+                grid-template-columns: auto 1fr 1fr;
+                align-items: center;
+                gap: 12px;
+                padding: 12px 14px;
+            }
+
+            .session-summary-card .profile-pill-btn {
+                grid-column: 1 / -1;
+                justify-content: center;
+                height: 38px;
+                width: 100%;
+                font-size: 12px;
+            }
+
+            .gauge-card {
+                padding: 16px 14px;
+                border-radius: 20px;
+            }
+
+            .dial-readout {
+                padding: 4px 10px 5px;
+                border-radius: 10px;
+            }
+
+            .dial-num {
+                font-size: 26px;
+            }
+
+            .dial-num .unit {
+                font-size: 14px;
+            }
+
+            .dial-delta {
+                font-size: 8px;
+            }
+
+            .dial-sub {
+                font-size: 8px;
+                margin-top: 2px;
+            }
+
+            .playback-bar {
+                flex-wrap: wrap;
+                gap: 10px;
+                padding: 10px 12px;
+            }
+
+            .playback-slider {
+                order: 3;
+                flex: 1 0 100%;
+                min-height: 28px;
+            }
+
+            .playback-time {
+                margin-left: auto;
+            }
+
+            .side-drawer {
+                width: min(420px, 100vw);
+                padding: 16px;
+            }
+
+            .threshold-input {
+                height: 44px;
+                font-size: 16px;
+            }
+
+            .btn-primary,
+            .btn-secondary {
+                height: 44px;
+                font-size: 14px;
+            }
+        }
+
+        @media (max-width: 480px) {
+            .btn-ghost span {
+                display: none;
+            }
+
+            .btn-ghost {
+                padding: 0 12px;
+                min-width: 40px;
+                justify-content: center;
+            }
+
+            .header-actions {
+                justify-content: flex-start;
+            }
+
+            .overflow-menu-wrap {
+                margin-left: auto;
+            }
+        }
+
+        @media (max-width: 420px) {
+            .dial-svg {
+                width: min(100%, 290px);
+                max-height: 270px;
+            }
+
+            .dial-num {
+                font-size: 22px;
+            }
+
+            .dial-num .unit {
+                font-size: 12px;
+            }
+
+            .dial-delta,
+            .dial-sub {
+                font-size: 7.5px;
+                letter-spacing: 0.4px;
+            }
+
+            .gauge-telemetry-strip {
+                padding: 6px 8px;
+                gap: 8px;
+            }
+
+            .sparkline-svg {
+                width: 86px;
+                height: 24px;
+            }
+
+            .metric-chip {
+                font-size: 10px;
+                padding: 3px 7px;
+            }
+
+            .gauge-legend {
+                gap: 6px 10px;
+            }
+
+            .legend-tag {
+                font-size: 11px;
+            }
+        }
+
+        @media (max-width: 360px) {
+            .dial-svg {
+                width: min(100%, 260px);
+                max-height: 245px;
+            }
+
+            .dial-num {
+                font-size: 19px;
+            }
+
+            .session-summary-card {
+                grid-template-columns: 1fr 1fr;
+            }
+
+            .envelope-mini-wrap {
+                grid-column: 1 / -1;
+                justify-content: center;
+            }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            *,
+            *::before,
+            *::after {
+                animation-duration: 0.01ms !important;
+                animation-iteration-count: 1 !important;
+                transition-duration: 0.01ms !important;
+                scroll-behavior: auto !important;
             }
         }

@@ -2,7 +2,7 @@
 <html lang="en" data-theme="light">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Kilimo Fly - Environmental Monitor.</title>
     <link rel="manifest" href="manifest.json">
     <meta name="theme-color" content="#2D6A4F">
@@ -41,11 +41,11 @@
                     <span class="live-dot" id="connectionDot"></span>
                     <span id="connectionText">Connecting</span>
                 </div>
-                <button class="btn-ghost no-export" id="playbackToggle" title="Toggle historical playback">
+                <button class="btn-ghost no-export" id="playbackToggle" title="Toggle historical playback (R)">
                     <i class="ph-bold ph-clock-counter-clockwise"></i>
                     <span>Replay</span>
                 </button>
-                <button class="btn-ghost no-export" id="incidentsToggle" title="Important system logs">
+                <button class="btn-ghost no-export" id="incidentsToggle" title="Important system logs (L)">
                     <i class="ph-bold ph-list-bullets"></i>
                     <span>Logs</span>
                 </button>
@@ -53,28 +53,44 @@
                     <i class="ph-bold ph-sliders-horizontal"></i>
                     <span>Thresholds</span>
                 </button>
-                <button class="btn-ghost no-export" id="notifyToggle" title="Toggle browser push alerts">
-                    <i class="ph-bold ph-bell-slash" id="notifyIcon"></i>
-                    <span>Alerts</span>
-                </button>
-                <button class="btn-ghost no-export" id="audioToggle" title="Toggle caution chime (muted)">
-                    <i class="ph-bold ph-speaker-slash" id="audioIcon"></i>
-                    <span>Chime</span>
-                </button>
-                <button class="btn-ghost no-export" id="themeToggle" title="Toggle theme">
+                <button class="btn-ghost no-export" id="themeToggle" title="Toggle theme (T)">
                     <i class="ph-bold ph-sun" id="themeIcon"></i>
                     <span>Theme</span>
                 </button>
-                <button class="btn-ghost no-export" id="exportCsvBtn" title="Export session telemetry CSV">
-                    <i class="ph-bold ph-file-csv"></i>
-                    <span>CSV</span>
-                </button>
-                <button class="btn-ghost no-export" id="exportBtn" title="Export gauges as PNG">
-                    <i class="ph-bold ph-camera"></i>
-                    <span>Export</span>
-                </button>
+                <div class="overflow-menu-wrap no-export">
+                    <button class="btn-ghost" id="moreMenuBtn" title="More utilities" aria-expanded="false" aria-haspopup="true">
+                        <i class="ph-bold ph-dots-three-outline"></i>
+                    </button>
+                    <div class="overflow-popover" id="moreMenuPopover" role="menu">
+                        <button class="overflow-item" id="notifyToggle" role="menuitem">
+                            <i class="ph-bold ph-bell-slash" id="notifyIcon"></i>
+                            <span id="notifyLabel">Push Alerts: Off</span>
+                        </button>
+                        <button class="overflow-item" id="audioToggle" role="menuitem">
+                            <i class="ph-bold ph-speaker-slash" id="audioIcon"></i>
+                            <span id="audioLabel">Caution Chime: Off</span>
+                        </button>
+                        <button class="overflow-item" id="focusModeToggle" role="menuitem">
+                            <i class="ph-bold ph-arrows-out"></i>
+                            <span>Focus Mode (F)</span>
+                        </button>
+                        <div class="overflow-divider"></div>
+                        <button class="overflow-item" id="exportCsvBtn" role="menuitem">
+                            <i class="ph-bold ph-file-csv"></i>
+                            <span>Export CSV</span>
+                        </button>
+                        <button class="overflow-item" id="exportBtn" role="menuitem">
+                            <i class="ph-bold ph-camera"></i>
+                            <span>Export PNG</span>
+                        </button>
+                    </div>
+                </div>
             </div>
         </header>
+        <button class="focus-exit-pill no-export" id="focusExitBtn" title="Exit Focus Mode (F or Esc)">
+            <i class="ph-bold ph-arrows-in"></i>
+            <span>Exit Focus</span>
+        </button>
 
         <!-- Historical Playback Bar -->
         <section class="playback-bar no-export" id="playbackBar" aria-label="Telemetry Playback">
@@ -136,8 +152,16 @@
                 <div class="actuator-flow-line" aria-hidden="true"></div>
             </div>
 
-            <!-- Session Summary Bento -->
+            <!-- Session Summary & 2D Operating Envelope Bento -->
             <div class="session-summary-card" id="sessionSummaryCard">
+                <div class="envelope-mini-wrap" title="2D Operating Envelope (Moisture % vs Temp °C)">
+                    <svg class="envelope-svg" id="envelopeSvg" viewBox="0 0 84 48" aria-label="Operating Envelope">
+                        <rect x="0" y="0" width="84" height="48" rx="6" class="envelope-bg" />
+                        <rect id="envelopeTargetBox" x="50" y="16" width="9" height="15" rx="2" class="envelope-target" />
+                        <path id="envelopeTrail" class="envelope-trail" d="" />
+                        <circle id="envelopeDot" cx="-10" cy="-10" r="3" class="envelope-dot" />
+                    </svg>
+                </div>
                 <div class="session-stat">
                     <span class="session-stat-label">Stability</span>
                     <span class="session-stat-val" id="sessionStability">--%</span>
@@ -278,16 +302,23 @@
                         <div class="dial-num" id="moistureNumBox">
                             <span id="moistureValue">--</span><span class="unit">%</span>
                         </div>
+                        <div class="dial-delta" id="moistureDeltaLabel">
+                            <span class="skeleton-pulse">AWAITING SIGNAL</span>
+                        </div>
                         <div class="dial-sub" id="moistureTargetLabel">TARGET 60 - 70%</div>
                     </div>
                 </div>
 
                 <!-- Sparkline & Rate-of-Change Strip -->
                 <div class="gauge-telemetry-strip">
-                    <svg class="sparkline-svg" id="moistureSparkline" viewBox="0 0 110 26" aria-hidden="true">
-                        <path class="sparkline-area" id="moistureSparkArea" fill="#38BDF8" d=""></path>
-                        <path class="sparkline-path" id="moistureSparkPath" stroke="#38BDF8" d=""></path>
-                    </svg>
+                    <div class="sparkline-wrap">
+                        <svg class="sparkline-svg" id="moistureSparkline" viewBox="0 0 110 26" aria-hidden="true">
+                            <path class="sparkline-area" id="moistureSparkArea" fill="#38BDF8" d=""></path>
+                            <path class="sparkline-path" id="moistureSparkPath" stroke="#38BDF8" d=""></path>
+                            <circle class="sparkline-hover-dot" id="moistureSparkHoverDot" cx="-10" cy="-10" r="2.5" fill="#38BDF8" />
+                        </svg>
+                        <div class="sparkline-tooltip" id="moistureSparkTooltip"></div>
+                    </div>
                     <div class="telemetry-metrics-group">
                         <span class="metric-chip steady" id="moistureRocChip">0.0%/m</span>
                         <span class="metric-chip" id="moistureZoneTimeChip">Opt --%</span>
@@ -403,16 +434,23 @@
                         <div class="dial-num" id="tempNumBox">
                             <span id="temperatureValue">--</span><span class="unit">°C</span>
                         </div>
+                        <div class="dial-delta" id="tempDeltaLabel">
+                            <span class="skeleton-pulse">AWAITING SIGNAL</span>
+                        </div>
                         <div class="dial-sub" id="tempTargetLabel">TARGET 27 - 33°C</div>
                     </div>
                 </div>
 
                 <!-- Sparkline & Rate-of-Change Strip -->
                 <div class="gauge-telemetry-strip">
-                    <svg class="sparkline-svg" id="tempSparkline" viewBox="0 0 110 26" aria-hidden="true">
-                        <path class="sparkline-area" id="tempSparkArea" fill="#F59E0B" d=""></path>
-                        <path class="sparkline-path" id="tempSparkPath" stroke="#F59E0B" d=""></path>
-                    </svg>
+                    <div class="sparkline-wrap">
+                        <svg class="sparkline-svg" id="tempSparkline" viewBox="0 0 110 26" aria-hidden="true">
+                            <path class="sparkline-area" id="tempSparkArea" fill="#F59E0B" d=""></path>
+                            <path class="sparkline-path" id="tempSparkPath" stroke="#F59E0B" d=""></path>
+                            <circle class="sparkline-hover-dot" id="tempSparkHoverDot" cx="-10" cy="-10" r="2.5" fill="#F59E0B" />
+                        </svg>
+                        <div class="sparkline-tooltip" id="tempSparkTooltip"></div>
+                    </div>
                     <div class="telemetry-metrics-group">
                         <span class="metric-chip steady" id="tempRocChip">0.0°/m</span>
                         <span class="metric-chip" id="tempZoneTimeChip">Opt --%</span>

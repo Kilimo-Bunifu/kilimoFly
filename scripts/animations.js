@@ -177,3 +177,22 @@ export function initMoistureRain() {
     shadowsContainer.appendChild(shadowFrag);
     dropsContainer.appendChild(dropFrag);
 }
+
+export function triggerPillPop(pillEl) {
+    if (!pillEl) return;
+    pillEl.classList.remove('pill-pop');
+    void pillEl.offsetWidth;
+    pillEl.classList.add('pill-pop');
+}
+
+export function playDashboardEntrance() {
+    if (typeof window === 'undefined') return;
+    const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reduced || typeof window.gsap === 'undefined') return;
+
+    const tl = window.gsap.timeline({ defaults: { ease: 'power3.out', clearProps: 'transform,opacity' } });
+    tl.from('.header', { y: -10, opacity: 0, duration: 0.34 })
+      .from('.actuators-strip > *', { y: 12, opacity: 0, duration: 0.36, stagger: 0.06 }, '-=0.2')
+      .from('.gauge-card', { y: 16, scale: 0.985, opacity: 0, duration: 0.42, stagger: 0.08 }, '-=0.22')
+      .from('.footer-status', { y: 8, opacity: 0, duration: 0.3 }, '-=0.2');
+}

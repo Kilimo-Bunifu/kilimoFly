@@ -140,3 +140,99 @@ export function computeRateOfChange(samples, unit) {
     if (rate > 0) return { text: `▲ +${rate.toFixed(1)}${unit}/m`, cls: 'rising' };
     return { text: `▼ ${rate.toFixed(1)}${unit}/m`, cls: 'falling' };
 }
+
+
+export function updateEnvelopeTargetBox(thresholds) {
+    const box = document.getElementById('envelopeTargetBox');
+    if (!box) return;
+    const x1 = (thresholds.moisture_min / 100) * 84;
+    const x2 = (thresholds.moisture_max / 100) * 84;
+    const yTop = 48 - ((thresholds.temp_max - 20) / 20) * 48;
+    const yBot = 48 - ((thresholds.temp_min - 20) / 20) * 48;
+    box.setAttribute('x', x1.toFixed(1));
+    box.setAttribute('y', yTop.toFixed(1));
+    box.setAttribute('width', Math.max(2, x2 - x1).toFixed(1));
+    box.setAttribute('height', Math.max(2, yBot - yTop).toFixed(1));
+}
+
+export function updateEnvelopePlot(trailPoints, moisture, temp, thresholds) {
+    const dot = document.getElementById('envelopeDot');
+    const trail = document.getElementById('envelopeTrail');
+    if (!dot || !trail || moisture === null || temp === null) return;
+
+    const toXY = (m, t) => {
+        const x = Math.max(3, Math.min(81, (m / 100) * 84));
+        const y = Math.max(3, Math.min(45, 48 - ((t - 20) / 20) * 48));
+        return [x, y];
+    };
+
+    const [cx, cy] = toXY(moisture, temp);
+    dot.setAttribute('cx', cx.toFixed(1));
+    dot.setAttribute('cy', cy.toFixed(1));
+    const inBand = moisture >= thresholds.moisture_min && moisture <= thresholds.moisture_max
+        && temp >= thresholds.temp_min && temp <= thresholds.temp_max;
+    dot.classList.toggle('out-of-band', !inBand);
+
+    if (trailPoints.length >= 2) {
+        const d = trailPoints.slice(-24).map((p, idx) => {
+            const [px, py] = toXY(p.m, p.t);
+            return `${idx === 0 ? 'M' : 'L'} ${px.toFixed(1)} ${py.toFixed(1)}`;
+        }).join(' ');
+        trail.setAttribute('d', d);
+    }
+}
+
+export function bindSparklineTooltip(svgId, hoverDotId, tooltipId, getSamples, minDomain, maxDomain, unit) {
+    const svg = document.getElementById(svgId);
+    const hoverDot = document.getElementById(hoverDotId);
+    const tooltip = document.getElementById(tooltipId);
+    if (!svg || !hoverDot || !tooltip) return;
+
+    const showAtClientX = (clientX) => {
+        const samples = getSamples().slice(-30);
+        if (samples.length < 2) return;
+        const rect = svg.getBoundingClientRect();
+        if (!rect.width) return;
+        const relX = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+        const idx = Math.round(relX * (samples.length - 1));
+        const sample = samples[idx];
+        if (!sample) return;
+
+        const vals = samples.map(s => s.v);
+        const lo = Math.min(minDomain, ...vals);
+        const hi = Math.max(maxDomain, ...vals);
+        const span = Math.max(0.5, hi - lo);
+        const x = (idx / (samples.length - 1)) * 110;
+        const y = 26 - 2 - ((sample.v - lo) / span) * 22;
+
+        hoverDot.setAttribute('cx', x.toFixed(1));
+        hoverDot.setAttribute('cy', y.toFixed(1));
+        hoverDot.style.opacity = '1';
+
+        const timeStr = new Date(sample.t).toLocaleTimeString([], { hour12: false });
+        tooltip.textContent = `${sample.v.toFixed(1)}${unit} @ ${timeStr}`;
+        tooltip.classList.add('visible');
+    };
+
+    const hideTooltip = () => {
+        hoverDot.style.opacity = '0';
+        tooltip.classList.remove('visible');
+    };
+
+    svg.addEventListener('pointerdown', (e) => {
+        if (e.pointerType === 'touch') {
+            svg.setPointerCapture?.(e.pointerId);
+        }
+        showAtClientX(e.clientX);
+    });
+
+    svg.addEventListener('pointermove', (e) => {
+        if (e.pointerType === 'mouse' || e.buttons > 0 || e.pressure > 0) {
+            showAtClientX(e.clientX);
+        }
+    });
+
+    svg.addEventListener('pointerup', hideTooltip);
+    svg.addEventListener('pointercancel', hideTooltip);
+    svg.addEventListener('pointerleave', hideTooltip);
+}

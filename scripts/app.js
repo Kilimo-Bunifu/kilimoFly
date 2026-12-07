@@ -4,18 +4,23 @@ import {
     easeOutBackSubtle,
     easeOutCubic,
     initMoistureRain,
+    playDashboardEntrance,
     spinElementOnce,
     toggleThemeWithWipe,
     triggerDigitTick,
     triggerPacketPulse,
     triggerPeakPop,
+    triggerPillPop,
     updateMoistureAtmosphere,
     updateTempAtmosphere,
 } from './animations.js';
 import {
+    bindSparklineTooltip,
     computeRateOfChange,
     initGaugeScales,
     renderSparkline,
+    updateEnvelopePlot,
+    updateEnvelopeTargetBox,
     updateGaugeThresholdGeometry,
 } from './gauges.js';
 
@@ -58,6 +63,7 @@ let lastTelemetryAt = null;
 const sessionStartMs = Date.now();
 let moistureSamples = [];
 let tempSamples = [];
+const envelopeTrail = [];
 let moistureZoneTicks = { opt: 0, total: 0 };
 let tempZoneTicks = { opt: 0, total: 0 };
 
@@ -81,6 +87,7 @@ const el = {
     moistureCard: document.getElementById('moistureCard'),
     moistureValue: document.getElementById('moistureValue'),
     moistureNumBox: document.getElementById('moistureNumBox'),
+    moistureDeltaLabel: document.getElementById('moistureDeltaLabel'),
     moisturePointer: document.getElementById('moisturePointer'),
     moistureZonePill: document.getElementById('moistureZonePill'),
     moistureMinMarker: document.getElementById('moistureMinMarker'),
@@ -95,6 +102,7 @@ const el = {
     temperatureCard: document.getElementById('temperatureCard'),
     temperatureValue: document.getElementById('temperatureValue'),
     tempNumBox: document.getElementById('tempNumBox'),
+    tempDeltaLabel: document.getElementById('tempDeltaLabel'),
     temperaturePointer: document.getElementById('temperaturePointer'),
     tempZonePill: document.getElementById('tempZonePill'),
     tempMinMarker: document.getElementById('tempMinMarker'),
@@ -133,8 +141,14 @@ const el = {
 
     notifyToggle: document.getElementById('notifyToggle'),
     notifyIcon: document.getElementById('notifyIcon'),
+    notifyLabel: document.getElementById('notifyLabel'),
     audioToggle: document.getElementById('audioToggle'),
     audioIcon: document.getElementById('audioIcon'),
+    audioLabel: document.getElementById('audioLabel'),
+    moreMenuBtn: document.getElementById('moreMenuBtn'),
+    moreMenuPopover: document.getElementById('moreMenuPopover'),
+    focusModeToggle: document.getElementById('focusModeToggle'),
+    focusExitBtn: document.getElementById('focusExitBtn'),
     themeToggle: document.getElementById('themeToggle'),
     themeIcon: document.getElementById('themeIcon'),
     exportCsvBtn: document.getElementById('exportCsvBtn'),
@@ -189,8 +203,34 @@ el.themeToggle.addEventListener('click', () => {
         document.documentElement.setAttribute('data-theme', newTheme);
         localStorage.setItem('kilimofly-theme', newTheme);
         el.themeIcon.className = newTheme === 'dark' ? 'ph-bold ph-moon' : 'ph-bold ph-sun';
+        spinElementOnce(el.themeToggle);
     });
 });
+
+// Overflow Menu & Focus Mode
+function closeOverflowMenu() {
+    el.moreMenuPopover?.classList.remove('open');
+    el.moreMenuBtn?.setAttribute('aria-expanded', 'false');
+}
+
+el.moreMenuBtn?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const isOpen = el.moreMenuPopover.classList.toggle('open');
+    el.moreMenuBtn.setAttribute('aria-expanded', String(isOpen));
+});
+
+document.addEventListener('click', (e) => {
+    if (!e.target.closest('.overflow-menu-wrap')) closeOverflowMenu();
+});
+
+function toggleFocusMode(forceState) {
+    const next = typeof forceState === 'boolean' ? forceState : !document.body.classList.contains('focus-mode');
+    document.body.classList.toggle('focus-mode', next);
+    closeOverflowMenu();
+}
+
+el.focusModeToggle?.addEventListener('click', () => toggleFocusMode(true));
+el.focusExitBtn?.addEventListener('click', () => toggleFocusMode(false));
 
 // Notifications & Audio Chime
 el.notifyToggle.addEventListener('click', async () => {
@@ -200,12 +240,12 @@ el.notifyToggle.addEventListener('click', async () => {
         if (perm === 'granted') {
             notifyEnabled = true;
             el.notifyIcon.className = 'ph-bold ph-bell-ringing';
-            el.notifyToggle.title = 'Browser alerts enabled';
+            if (el.notifyLabel) el.notifyLabel.textContent = 'Push Alerts: On';
         }
     } else {
         notifyEnabled = false;
         el.notifyIcon.className = 'ph-bold ph-bell-slash';
-        el.notifyToggle.title = 'Toggle browser push alerts';
+        if (el.notifyLabel) el.notifyLabel.textContent = 'Push Alerts: Off';
     }
 });
 
@@ -249,7 +289,7 @@ function playCautionChime(isUrgent) {
 el.audioToggle.addEventListener('click', () => {
     audioEnabled = !audioEnabled;
     el.audioIcon.className = audioEnabled ? 'ph-bold ph-speaker-high' : 'ph-bold ph-speaker-slash';
-    el.audioToggle.title = audioEnabled ? 'Caution chime enabled' : 'Toggle caution chime (muted)';
+    if (el.audioLabel) el.audioLabel.textContent = audioEnabled ? 'Caution Chime: On' : 'Caution Chime: Off';
 });
 
 // Checkmark feedback helper
@@ -340,6 +380,7 @@ el.incidentsToggle.addEventListener('click', () => {
 function applyThresholdsUI(cfg) {
     thresholds = { ...thresholds, ...cfg };
     updateGaugeThresholdGeometry(thresholds);
+    updateEnvelopeTargetBox(thresholds);
 
     el.inputMoistureMin.value = thresholds.moisture_min;
     el.inputMoistureMax.value = thresholds.moisture_max;
@@ -350,6 +391,7 @@ function applyThresholdsUI(cfg) {
 
     if (lastMoistureVal !== null) evaluateMoistureZone(lastMoistureVal);
     if (lastTempVal !== null) evaluateTempZone(lastTempVal);
+    updateEnvelopePlot(envelopeTrail, lastMoistureVal, lastTempVal, thresholds);
 }
 
 el.saveThresholdsBtn.addEventListener('click', async () => {
@@ -506,46 +548,70 @@ el.resetTempPeaks.addEventListener('click', () => {
     if (lastTempVal !== null) updateTempPeaks(lastTempVal);
 });
 
-// Zone Evaluations & Dynamic Framing
-function evaluateMoistureZone(clamped) {
+// Zone Evaluations & Dynamic Framing + Dual-Row OLED Deviation
+function evaluateMoistureZone(clamped, isCached = false) {
+    const prevZoneText = el.moistureZonePill.textContent;
     el.moistureCard.classList.remove('zone-optimal-glow', 'zone-warn-glow', 'zone-alert-glow');
     const inOpt = clamped >= thresholds.moisture_min && clamped <= thresholds.moisture_max;
     el.moistureBugMin?.classList.toggle('locked', inOpt);
     el.moistureBugMax?.classList.toggle('locked', inOpt);
 
     if (clamped < thresholds.moisture_min) {
+        const diff = (thresholds.moisture_min - clamped).toFixed(1);
         el.moistureZonePill.className = 'status-pill warn';
         el.moistureZonePill.textContent = 'Low Moisture';
         el.moistureCard.classList.add('zone-warn-glow');
+        el.moistureDeltaLabel.className = `dial-delta ${isCached ? 'cached' : 'below'}`;
+        el.moistureDeltaLabel.textContent = isCached ? `CACHED • -${diff}% BELOW` : `-${diff}% BELOW TARGET`;
     } else if (clamped <= thresholds.moisture_max) {
         el.moistureZonePill.className = 'status-pill optimal';
         el.moistureZonePill.textContent = 'Optimal Range';
         el.moistureCard.classList.add('zone-optimal-glow');
+        el.moistureDeltaLabel.className = `dial-delta ${isCached ? 'cached' : 'in-band'}`;
+        el.moistureDeltaLabel.textContent = isCached ? 'CACHED • IN BAND' : 'IN BAND';
     } else {
+        const diff = (clamped - thresholds.moisture_max).toFixed(1);
         el.moistureZonePill.className = 'status-pill alert';
         el.moistureZonePill.textContent = 'High Moisture';
         el.moistureCard.classList.add('zone-alert-glow');
+        el.moistureDeltaLabel.className = `dial-delta ${isCached ? 'cached' : 'above'}`;
+        el.moistureDeltaLabel.textContent = isCached ? `CACHED • +${diff}% ABOVE` : `+${diff}% ABOVE TARGET`;
+    }
+    if (prevZoneText !== el.moistureZonePill.textContent) {
+        triggerPillPop(el.moistureZonePill);
     }
 }
 
-function evaluateTempZone(clamped) {
+function evaluateTempZone(clamped, isCached = false) {
+    const prevZoneText = el.tempZonePill.textContent;
     el.temperatureCard.classList.remove('zone-optimal-glow', 'zone-cold-glow', 'zone-alert-glow');
     const inOpt = clamped >= thresholds.temp_min && clamped <= thresholds.temp_max;
     el.tempBugMin?.classList.toggle('locked', inOpt);
     el.tempBugMax?.classList.toggle('locked', inOpt);
 
     if (clamped < thresholds.temp_min) {
+        const diff = (thresholds.temp_min - clamped).toFixed(1);
         el.tempZonePill.className = 'status-pill cold';
         el.tempZonePill.textContent = 'Cool';
         el.temperatureCard.classList.add('zone-cold-glow');
+        el.tempDeltaLabel.className = `dial-delta ${isCached ? 'cached' : 'below'}`;
+        el.tempDeltaLabel.textContent = isCached ? `CACHED • -${diff}° BELOW` : `-${diff}° BELOW TARGET`;
     } else if (clamped <= thresholds.temp_max) {
         el.tempZonePill.className = 'status-pill optimal';
         el.tempZonePill.textContent = 'Optimal Range';
         el.temperatureCard.classList.add('zone-optimal-glow');
+        el.tempDeltaLabel.className = `dial-delta ${isCached ? 'cached' : 'in-band'}`;
+        el.tempDeltaLabel.textContent = isCached ? 'CACHED • IN BAND' : 'IN BAND';
     } else {
+        const diff = (clamped - thresholds.temp_max).toFixed(1);
         el.tempZonePill.className = 'status-pill alert';
         el.tempZonePill.textContent = 'High Heat';
         el.temperatureCard.classList.add('zone-alert-glow');
+        el.tempDeltaLabel.className = `dial-delta ${isCached ? 'cached' : 'above'}`;
+        el.tempDeltaLabel.textContent = isCached ? `CACHED • +${diff}° ABOVE` : `+${diff}° ABOVE TARGET`;
+    }
+    if (prevZoneText !== el.tempZonePill.textContent) {
+        triggerPillPop(el.tempZonePill);
     }
 }
 
@@ -599,6 +665,15 @@ function updateMoisture(value, fromPlayback = false) {
         if (clamped >= thresholds.moisture_min && clamped <= thresholds.moisture_max) moistureZoneTicks.opt++;
         el.moistureZoneTimeChip.textContent = `Opt ${Math.round((moistureZoneTicks.opt / moistureZoneTicks.total) * 100)}%`;
         updateStabilitySummary();
+
+        if (lastTempVal !== null) {
+            envelopeTrail.push({ m: clamped, t: lastTempVal });
+            if (envelopeTrail.length > 30) envelopeTrail.shift();
+            updateEnvelopePlot(envelopeTrail, clamped, lastTempVal, thresholds);
+        }
+        try {
+            localStorage.setItem('kilimofly-last-cache', JSON.stringify({ moisture: clamped, temperature: lastTempVal, ts: Date.now() }));
+        } catch (_) {}
     }
 }
 
@@ -644,6 +719,15 @@ function updateTemperature(value, fromPlayback = false) {
         if (clamped >= thresholds.temp_min && clamped <= thresholds.temp_max) tempZoneTicks.opt++;
         el.tempZoneTimeChip.textContent = `Opt ${Math.round((tempZoneTicks.opt / tempZoneTicks.total) * 100)}%`;
         updateStabilitySummary();
+
+        if (lastMoistureVal !== null) {
+            envelopeTrail.push({ m: lastMoistureVal, t: clamped });
+            if (envelopeTrail.length > 30) envelopeTrail.shift();
+            updateEnvelopePlot(envelopeTrail, lastMoistureVal, clamped, thresholds);
+        }
+        try {
+            localStorage.setItem('kilimofly-last-cache', JSON.stringify({ moisture: lastMoistureVal, temperature: clamped, ts: Date.now() }));
+        } catch (_) {}
     }
 }
 
@@ -681,11 +765,13 @@ function refreshRuntimes() {
 
 function updatePumpStatus(status) {
     const isOn = String(status).trim().toUpperCase() === 'ON';
+    const changed = lastPumpState !== (isOn ? 'ON' : 'OFF');
     lastPumpState = isOn ? 'ON' : 'OFF';
     updateActuatorStats('pump', isOn);
     el.pumpCard.classList.toggle('active', isOn);
     el.pumpBadge.className = isOn ? 'switch-pill on' : 'switch-pill';
     el.pumpBadge.querySelector('.badge-text').textContent = isOn ? 'Running' : 'Off';
+    if (changed) triggerPillPop(el.pumpBadge);
     if (lastMoistureVal !== null) {
         updateMoistureAtmosphere(el.moistureCard, lastMoistureVal, lastPumpState, thresholds.moisture_min, thresholds.moisture_max);
     }
@@ -693,11 +779,13 @@ function updatePumpStatus(status) {
 
 function updateHeaterStatus(status) {
     const isOn = String(status).trim().toUpperCase() === 'ON';
+    const changed = lastHeaterState !== (isOn ? 'ON' : 'OFF');
     lastHeaterState = isOn ? 'ON' : 'OFF';
     updateActuatorStats('heater', isOn);
     el.heaterCard.classList.toggle('active', isOn);
     el.heaterBadge.className = isOn ? 'switch-pill on' : 'switch-pill';
     el.heaterBadge.querySelector('.badge-text').textContent = isOn ? 'Active' : 'Off';
+    if (changed) triggerPillPop(el.heaterBadge);
     if (lastTempVal !== null) {
         updateTempAtmosphere(el.temperatureCard, lastTempVal, lastHeaterState, thresholds.temp_min, thresholds.temp_max);
     }
@@ -1024,11 +1112,67 @@ function handleIncomingData(data) {
     }
 }
 
+function hydrateCachedTelemetry() {
+    try {
+        const raw = localStorage.getItem('kilimofly-last-cache');
+        if (!raw) return;
+        const cached = JSON.parse(raw);
+        if (cached.moisture !== null && cached.moisture !== undefined) {
+            el.moistureValue.textContent = Number(cached.moisture).toFixed(1);
+            const ang = -130 + (Number(cached.moisture) / 100) * 260;
+            currentMoistureAngle = ang;
+            el.moisturePointer.setAttribute('transform', `rotate(${ang})`);
+            evaluateMoistureZone(Number(cached.moisture), true);
+        }
+        if (cached.temperature !== null && cached.temperature !== undefined) {
+            el.temperatureValue.textContent = Number(cached.temperature).toFixed(1);
+            const ang = -90 + ((Number(cached.temperature) - 20) / 20) * 180;
+            currentTempAngle = ang;
+            el.temperaturePointer.setAttribute('transform', `rotate(${ang})`);
+            evaluateTempZone(Number(cached.temperature), true);
+        }
+    } catch (_) {}
+}
+
 document.addEventListener('DOMContentLoaded', () => {
     initTheme();
     initGaugeScales();
     updateGaugeThresholdGeometry(thresholds);
+    updateEnvelopeTargetBox(thresholds);
     initMoistureRain();
+    hydrateCachedTelemetry();
+
+    bindSparklineTooltip('moistureSparkline', 'moistureSparkHoverDot', 'moistureSparkTooltip', () => moistureSamples, 0, 100, '%');
+    bindSparklineTooltip('tempSparkline', 'tempSparkHoverDot', 'tempSparkTooltip', () => tempSamples, 20, 40, '°C');
+
+    // Clickable Target Bugs -> Open Thresholds & focus matching input
+    [
+        [el.moistureBugMin, el.inputMoistureMin],
+        [el.moistureBugMax, el.inputMoistureMax],
+        [el.tempBugMin, el.inputTempMin],
+        [el.tempBugMax, el.inputTempMax],
+    ].forEach(([bugEl, inputEl]) => {
+        bugEl?.addEventListener('click', () => {
+            openSettingsDrawer();
+            setTimeout(() => inputEl?.focus(), 220);
+        });
+    });
+
+    // Keyboard Shortcuts (T: Theme, R: Replay, L: Logs, F: Focus Mode, Esc: Exit)
+    document.addEventListener('keydown', (e) => {
+        if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+        const k = e.key.toLowerCase();
+        if (k === 't') el.themeToggle?.click();
+        else if (k === 'r') el.playbackToggle?.click();
+        else if (k === 'l') el.incidentsToggle?.click();
+        else if (k === 'f') toggleFocusMode();
+        else if (e.key === 'Escape') {
+            closeAllDrawers();
+            closeOverflowMenu();
+            if (document.body.classList.contains('focus-mode')) toggleFocusMode(false);
+        }
+    });
+
     connectWebSocket();
 
     if ('serviceWorker' in navigator && window.location.protocol !== 'file:') {
@@ -1040,6 +1184,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     setTimeout(() => {
         el.loadingOverlay.classList.add('hidden');
+        playDashboardEntrance();
         setTimeout(() => {
             splashDone = true;
             if (!hasLiveMoisture && !hasLiveTemp) {
