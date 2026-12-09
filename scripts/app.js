@@ -3,7 +3,6 @@ import {
     easeInOutCubic,
     easeOutBackSubtle,
     easeOutCubic,
-    initMoistureRain,
     playDashboardEntrance,
     spinElementOnce,
     toggleThemeWithWipe,
@@ -15,6 +14,7 @@ import {
     updateTempAtmosphere,
 } from './animations.js';
 import {
+    bindEnvelopeTooltip,
     bindSparklineTooltip,
     computeRateOfChange,
     initGaugeScales,
@@ -175,6 +175,7 @@ const el = {
 
     overrideModal: document.getElementById('overrideModal'),
     overrideModalTitle: document.getElementById('overrideModalTitle'),
+    overrideTransitionPill: document.getElementById('overrideTransitionPill'),
     overrideModalDesc: document.getElementById('overrideModalDesc'),
     overrideStatusMsg: document.getElementById('overrideStatusMsg'),
     cancelOverrideBtn: document.getElementById('cancelOverrideBtn'),
@@ -348,12 +349,19 @@ el.exportBtn.addEventListener('click', async () => {
     }
 });
 
-// Drawers & Modals
+// Drawers & Modals with focus management
+let lastFocusedEl = null;
+let thresholdStatusTimer = null;
+
 function closeAllDrawers() {
     el.drawerBackdrop.classList.remove('open');
     el.settingsDrawer.classList.remove('open');
     el.incidentsDrawer.classList.remove('open');
     el.overrideModal.classList.remove('open');
+    if (lastFocusedEl && typeof lastFocusedEl.focus === 'function') {
+        lastFocusedEl.focus();
+        lastFocusedEl = null;
+    }
 }
 
 el.drawerBackdrop.addEventListener('click', closeAllDrawers);
@@ -362,18 +370,24 @@ el.closeIncidentsDrawer.addEventListener('click', closeAllDrawers);
 el.cancelOverrideBtn.addEventListener('click', closeAllDrawers);
 
 function openSettingsDrawer() {
+    const prevFocus = document.activeElement;
     closeAllDrawers();
+    lastFocusedEl = prevFocus;
     el.drawerBackdrop.classList.add('open');
     el.settingsDrawer.classList.add('open');
+    setTimeout(() => el.inputMoistureMin?.focus(), 60);
 }
 
 el.settingsToggle.addEventListener('click', openSettingsDrawer);
 el.activeProfileBtn.addEventListener('click', openSettingsDrawer);
 
 el.incidentsToggle.addEventListener('click', () => {
+    const prevFocus = document.activeElement;
     closeAllDrawers();
+    lastFocusedEl = prevFocus;
     el.drawerBackdrop.classList.add('open');
     el.incidentsDrawer.classList.add('open');
+    setTimeout(() => el.closeIncidentsDrawer?.focus(), 60);
 });
 
 // Threshold Sync
@@ -394,6 +408,18 @@ function applyThresholdsUI(cfg) {
     updateEnvelopePlot(envelopeTrail, lastMoistureVal, lastTempVal, thresholds);
 }
 
+function setThresholdStatus(msg, isError = false) {
+    if (thresholdStatusTimer) clearTimeout(thresholdStatusTimer);
+    el.thresholdStatusMsg.textContent = msg;
+    el.thresholdStatusMsg.classList.toggle('error', isError);
+    if (msg) {
+        thresholdStatusTimer = setTimeout(() => {
+            el.thresholdStatusMsg.textContent = '';
+            el.thresholdStatusMsg.classList.remove('error');
+        }, 4000);
+    }
+}
+
 el.saveThresholdsBtn.addEventListener('click', async () => {
     const payload = {
         moisture_min: parseFloat(el.inputMoistureMin.value),
@@ -401,6 +427,9 @@ el.saveThresholdsBtn.addEventListener('click', async () => {
         temp_min: parseFloat(el.inputTempMin.value),
         temp_max: parseFloat(el.inputTempMax.value),
     };
+    const origText = el.saveThresholdsBtn.textContent;
+    el.saveThresholdsBtn.disabled = true;
+    el.saveThresholdsBtn.textContent = 'Syncing...';
     try {
         const res = await fetch('/api/config', {
             method: 'POST',
@@ -410,12 +439,15 @@ el.saveThresholdsBtn.addEventListener('click', async () => {
         const data = await res.json();
         if (res.ok && data.thresholds) {
             applyThresholdsUI(data.thresholds);
-            el.thresholdStatusMsg.textContent = 'Thresholds synced across dashboard.';
+            setThresholdStatus('Thresholds synced across active sessions.', false);
         } else {
-            el.thresholdStatusMsg.textContent = data.error || 'Invalid threshold bounds.';
+            setThresholdStatus(data.error || 'Invalid threshold bounds.', true);
         }
     } catch (err) {
-        el.thresholdStatusMsg.textContent = 'Error saving thresholds.';
+        setThresholdStatus('Error saving thresholds.', true);
+    } finally {
+        el.saveThresholdsBtn.disabled = false;
+        el.saveThresholdsBtn.textContent = origText;
     }
 });
 
@@ -426,11 +458,18 @@ function openOverrideModal(target) {
     pendingOverride = { actuator: target, state: next };
     const label = target === 'pump' ? 'Water Pump' : 'Canopy Heater';
     el.overrideModalTitle.textContent = `${label} Override`;
-    el.overrideModalDesc.textContent = `Publish manual command to turn ${label} ${next}? Hardware controller automation may resume on next sensor cycle.`;
+    if (el.overrideTransitionPill) {
+        el.overrideTransitionPill.textContent = `${current} → ${next}`;
+        el.overrideTransitionPill.className = `override-transition ${next === 'ON' ? 'to-on' : 'to-off'}`;
+    }
+    el.overrideModalDesc.textContent = `Publish manual command to switch ${label} from ${current} to ${next}? Hardware controller automation may resume on the next sensor cycle.`;
     el.overrideStatusMsg.style.display = 'none';
+    const prevFocus = document.activeElement;
     closeAllDrawers();
+    lastFocusedEl = prevFocus;
     el.drawerBackdrop.classList.add('open');
     el.overrideModal.classList.add('open');
+    setTimeout(() => el.cancelOverrideBtn?.focus(), 60);
 }
 
 el.pumpOverrideBtn.addEventListener('click', () => openOverrideModal('pump'));
@@ -438,7 +477,9 @@ el.heaterOverrideBtn.addEventListener('click', () => openOverrideModal('heater')
 
 el.confirmOverrideBtn.addEventListener('click', async () => {
     if (!pendingOverride) return;
+    const origText = el.confirmOverrideBtn.textContent;
     el.confirmOverrideBtn.disabled = true;
+    el.confirmOverrideBtn.textContent = 'Sending...';
     try {
         const res = await fetch('/api/actuator', {
             method: 'POST',
@@ -457,6 +498,7 @@ el.confirmOverrideBtn.addEventListener('click', async () => {
         el.overrideStatusMsg.style.display = 'block';
     } finally {
         el.confirmOverrideBtn.disabled = false;
+        el.confirmOverrideBtn.textContent = origText;
     }
 });
 
@@ -850,6 +892,7 @@ function renderPlaybackFrame(idx) {
 }
 
 el.playbackToggle.addEventListener('click', () => {
+    closeOverflowMenu();
     if (!telemetryLog.length) return;
     isPlaybackMode = !isPlaybackMode;
     el.playbackBar.classList.toggle('active', isPlaybackMode);
@@ -1139,9 +1182,13 @@ document.addEventListener('DOMContentLoaded', () => {
     initGaugeScales();
     updateGaugeThresholdGeometry(thresholds);
     updateEnvelopeTargetBox(thresholds);
-    initMoistureRain();
     hydrateCachedTelemetry();
 
+    bindEnvelopeTooltip(() => ({
+        moisture: lastMoistureVal,
+        temp: lastTempVal,
+        thresholds,
+    }));
     bindSparklineTooltip('moistureSparkline', 'moistureSparkHoverDot', 'moistureSparkTooltip', () => moistureSamples, 0, 100, '%');
     bindSparklineTooltip('tempSparkline', 'tempSparkHoverDot', 'tempSparkTooltip', () => tempSamples, 20, 40, '°C');
 

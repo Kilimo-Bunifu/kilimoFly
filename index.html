@@ -9,7 +9,7 @@
     <link rel="stylesheet" href="style/style.css">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
     <script src="https://cdn.jsdelivr.net/npm/@phosphor-icons/web@2.1.1"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
@@ -39,12 +39,8 @@
             <div class="header-actions">
                 <div class="live-tag" id="liveTag">
                     <span class="live-dot" id="connectionDot"></span>
-                    <span id="connectionText">Connecting</span>
+                    <span id="connectionText" aria-live="polite">Connecting</span>
                 </div>
-                <button class="btn-ghost no-export" id="playbackToggle" title="Toggle historical playback (R)">
-                    <i class="ph-bold ph-clock-counter-clockwise"></i>
-                    <span>Replay</span>
-                </button>
                 <button class="btn-ghost no-export" id="incidentsToggle" title="Important system logs (L)">
                     <i class="ph-bold ph-list-bullets"></i>
                     <span>Logs</span>
@@ -53,15 +49,24 @@
                     <i class="ph-bold ph-sliders-horizontal"></i>
                     <span>Thresholds</span>
                 </button>
-                <button class="btn-ghost no-export" id="themeToggle" title="Toggle theme (T)">
+                <button class="btn-ghost no-export" id="themeToggle" title="Toggle theme (T)" aria-label="Toggle color theme">
                     <i class="ph-bold ph-sun" id="themeIcon"></i>
                     <span>Theme</span>
                 </button>
                 <div class="overflow-menu-wrap no-export">
-                    <button class="btn-ghost" id="moreMenuBtn" title="More utilities" aria-expanded="false" aria-haspopup="true">
+                    <button class="btn-ghost" id="moreMenuBtn" title="More utilities" aria-label="More utilities" aria-expanded="false" aria-haspopup="true">
                         <i class="ph-bold ph-dots-three-outline"></i>
                     </button>
                     <div class="overflow-popover" id="moreMenuPopover" role="menu">
+                        <button class="overflow-item" id="playbackToggle" role="menuitem" title="Toggle historical playback (R)">
+                            <i class="ph-bold ph-clock-counter-clockwise"></i>
+                            <span>Replay (R)</span>
+                        </button>
+                        <button class="overflow-item" id="focusModeToggle" role="menuitem">
+                            <i class="ph-bold ph-arrows-out"></i>
+                            <span>Focus Mode (F)</span>
+                        </button>
+                        <div class="overflow-divider"></div>
                         <button class="overflow-item" id="notifyToggle" role="menuitem">
                             <i class="ph-bold ph-bell-slash" id="notifyIcon"></i>
                             <span id="notifyLabel">Push Alerts: Off</span>
@@ -69,10 +74,6 @@
                         <button class="overflow-item" id="audioToggle" role="menuitem">
                             <i class="ph-bold ph-speaker-slash" id="audioIcon"></i>
                             <span id="audioLabel">Caution Chime: Off</span>
-                        </button>
-                        <button class="overflow-item" id="focusModeToggle" role="menuitem">
-                            <i class="ph-bold ph-arrows-out"></i>
-                            <span>Focus Mode (F)</span>
                         </button>
                         <div class="overflow-divider"></div>
                         <button class="overflow-item" id="exportCsvBtn" role="menuitem">
@@ -154,13 +155,19 @@
 
             <!-- Session Summary & 2D Operating Envelope Bento -->
             <div class="session-summary-card" id="sessionSummaryCard">
-                <div class="envelope-mini-wrap" title="2D Operating Envelope (Moisture % vs Temp °C)">
-                    <svg class="envelope-svg" id="envelopeSvg" viewBox="0 0 84 48" aria-label="Operating Envelope">
-                        <rect x="0" y="0" width="84" height="48" rx="6" class="envelope-bg" />
-                        <rect id="envelopeTargetBox" x="50" y="16" width="9" height="15" rx="2" class="envelope-target" />
+                <div class="envelope-mini-wrap" id="envelopeWrap">
+                    <svg class="envelope-svg" id="envelopeSvg" viewBox="0 0 100 56" aria-label="2D Operating Envelope: Moisture 0-100% vs Temperature 20-40°C">
+                        <text x="13" y="9" class="envelope-axis-label" text-anchor="end">40°</text>
+                        <text x="13" y="43" class="envelope-axis-label" text-anchor="end">20°</text>
+                        <rect x="16" y="4" width="80" height="40" rx="5" class="envelope-bg" />
+                        <rect id="envelopeTargetBox" x="64" y="18" width="8" height="12" rx="1.5" class="envelope-target" />
                         <path id="envelopeTrail" class="envelope-trail" d="" />
                         <circle id="envelopeDot" cx="-10" cy="-10" r="3" class="envelope-dot" />
+                        <text x="16" y="54" class="envelope-axis-label" text-anchor="start">0%</text>
+                        <text x="56" y="54" class="envelope-axis-label" text-anchor="middle">M%</text>
+                        <text x="96" y="54" class="envelope-axis-label" text-anchor="end">100%</text>
                     </svg>
+                    <div class="envelope-tooltip" id="envelopeTooltip"></div>
                 </div>
                 <div class="session-stat">
                     <span class="session-stat-label">Stability</span>
@@ -179,19 +186,8 @@
 
         <!-- 3. Main Gauges Row -->
         <section class="gauges-row" id="gaugesRow">
-            <!-- Gauge 1: Soil Moisture (260° Circular Dial from reference) -->
-            <div class="gauge-card moisture-rain-card" id="moistureCard">
-                <div class="rain-window-bg" aria-hidden="true">
-                    <div class="rain-blurred">
-                        <div class="rain-photo"></div>
-                    </div>
-                    <div class="rain-layer">
-                        <div class="rain-shadows" id="moistureRainShadows"></div>
-                        <div class="rain-drops" id="moistureRainDrops"></div>
-                    </div>
-                    <div class="rain-frosted"></div>
-                </div>
-
+            <!-- Gauge 1: Soil Moisture (260° Circular Dial) -->
+            <div class="gauge-card" id="moistureCard">
                 <div class="gauge-header">
                     <div class="gauge-header-title">
                         <h2>Soil Moisture</h2>
@@ -203,24 +199,14 @@
                 <div class="dial-stage">
                     <svg class="dial-svg" viewBox="0 0 340 320" aria-label="Soil Moisture Gauge">
                         <defs>
-                            <radialGradient id="moistureDialGrad" cx="50%" cy="45%" r="55%">
-                                <stop offset="0%" stop-color="rgba(22, 30, 26, 0.72)" />
-                                <stop offset="82%" stop-color="rgba(10, 14, 12, 0.86)" />
-                                <stop offset="100%" stop-color="rgba(5, 8, 7, 0.94)" />
-                            </radialGradient>
-                            <linearGradient id="bezelRingGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-                                <stop offset="0%" stop-color="rgba(255, 255, 255, 0.28)" />
-                                <stop offset="50%" stop-color="rgba(255, 255, 255, 0.06)" />
-                                <stop offset="100%" stop-color="rgba(255, 255, 255, 0.2)" />
-                            </linearGradient>
                             <filter id="needleShadow" x="-30%" y="-30%" width="160%" height="160%">
-                                <feDropShadow dx="0" dy="2" stdDeviation="2.5" flood-color="#000000" flood-opacity="0.65" />
+                                <feDropShadow dx="0" dy="2" stdDeviation="2.5" flood-color="#000000" flood-opacity="0.35" />
                             </filter>
                         </defs>
 
                         <!-- Instrument Housing & Machined Bezel -->
-                        <circle cx="170" cy="170" r="144" class="bezel-outer" stroke="url(#bezelRingGrad)" />
-                        <circle cx="170" cy="170" r="137" fill="url(#moistureDialGrad)" class="dial-face" />
+                        <circle cx="170" cy="170" r="144" class="bezel-outer" />
+                        <circle cx="170" cy="170" r="137" class="dial-face" />
                         <circle cx="170" cy="170" r="133" class="bezel-inner-hairline" />
 
                         <!-- Corner Bezel Screws -->
@@ -345,12 +331,8 @@
                 </div>
             </div>
 
-            <!-- Gauge 2: Temperature (180° Semicircle Dome from reference) -->
-            <div class="gauge-card temp-glass-card" id="temperatureCard">
-                <div class="temp-glass-backdrop" aria-hidden="true">
-                    <img src="assets/flame.png" class="temp-glass-flame" alt="">
-                </div>
-                <div class="temp-glass-surface" aria-hidden="true"></div>
+            <!-- Gauge 2: Temperature (180° Semicircle Dome) -->
+            <div class="gauge-card" id="temperatureCard">
                 <div class="gauge-header">
                     <div class="gauge-header-title">
                         <h2>Ambient Temperature</h2>
@@ -361,17 +343,9 @@
 
                 <div class="dial-stage">
                     <svg class="dial-svg" viewBox="0 0 340 260" aria-label="Temperature Gauge">
-                        <defs>
-                            <radialGradient id="tempDialGrad" cx="50%" cy="65%" r="65%">
-                                <stop offset="0%" stop-color="rgba(26, 18, 14, 0.72)" />
-                                <stop offset="80%" stop-color="rgba(12, 8, 6, 0.86)" />
-                                <stop offset="100%" stop-color="rgba(6, 4, 3, 0.94)" />
-                            </radialGradient>
-                        </defs>
-
                         <!-- Semicircular Avionics Bezel & Recessed Dial -->
-                        <path d="M 26.0 185.0 A 144 144 0 0 1 314.0 185.0 L 314.0 202.0 Q 314.0 208.0 308.0 208.0 L 32.0 208.0 Q 26.0 208.0 26.0 202.0 Z" class="bezel-outer" stroke="url(#bezelRingGrad)" />
-                        <path d="M 33.0 185.0 A 137 137 0 0 1 307.0 185.0 L 307.0 198.0 Q 307.0 202.0 303.0 202.0 L 37.0 202.0 Q 33.0 202.0 33.0 198.0 Z" fill="url(#tempDialGrad)" class="dial-face" />
+                        <path d="M 26.0 185.0 A 144 144 0 0 1 314.0 185.0 L 314.0 202.0 Q 314.0 208.0 308.0 208.0 L 32.0 208.0 Q 26.0 208.0 26.0 202.0 Z" class="bezel-outer" />
+                        <path d="M 33.0 185.0 A 137 137 0 0 1 307.0 185.0 L 307.0 198.0 Q 307.0 202.0 303.0 202.0 L 37.0 202.0 Q 33.0 202.0 33.0 198.0 Z" class="dial-face" />
                         <path d="M 37.0 185.0 A 133 133 0 0 1 303.0 185.0" class="bezel-inner-hairline" />
 
                         <!-- Track Arc (180° dome arch from 180° to 360°, r=115, center 170,185) -->
@@ -486,7 +460,7 @@
                 <span class="telemetry-timestamp" id="telemetryTimestamp">Last update: --</span>
             </div>
             <div class="system-badge" id="alertBadge">
-                <span id="alertText">All systems normal</span>
+                <span id="alertText" aria-live="polite">All systems normal</span>
             </div>
         </footer>
         <div class="export-watermark" id="exportWatermark">Kilimo Fly Telemetry Snapshot</div>
@@ -496,38 +470,39 @@
     <div class="drawer-backdrop" id="drawerBackdrop"></div>
 
     <!-- Target Thresholds Drawer -->
-    <aside class="side-drawer" id="settingsDrawer" aria-label="Target Thresholds">
+    <aside class="side-drawer" id="settingsDrawer" aria-label="Target Thresholds" role="dialog" aria-modal="true">
         <div class="drawer-header">
             <h3>Target Thresholds</h3>
-            <button class="btn-ghost" id="closeSettingsDrawer" style="height:32px;padding:0 10px;">
+            <button class="btn-ghost" id="closeSettingsDrawer" aria-label="Close thresholds drawer" style="height:32px;padding:0 10px;">
                 <i class="ph-bold ph-x"></i>
             </button>
         </div>
         <div class="drawer-body">
             <div class="threshold-field">
-                <label>Soil Moisture Target (% VWC)</label>
+                <label for="inputMoistureMin">Soil Moisture Target (% VWC)</label>
                 <div class="threshold-row">
-                    <input type="number" class="threshold-input" id="inputMoistureMin" min="0" max="99" step="1" value="60">
-                    <input type="number" class="threshold-input" id="inputMoistureMax" min="1" max="100" step="1" value="70">
+                    <input type="number" class="threshold-input" id="inputMoistureMin" min="0" max="99" step="1" value="60" aria-label="Minimum soil moisture percentage">
+                    <input type="number" class="threshold-input" id="inputMoistureMax" min="1" max="100" step="1" value="70" aria-label="Maximum soil moisture percentage">
                 </div>
             </div>
             <div class="threshold-field">
-                <label>Ambient Temperature Target (°C)</label>
+                <label for="inputTempMin">Ambient Temperature Target (°C)</label>
                 <div class="threshold-row">
-                    <input type="number" class="threshold-input" id="inputTempMin" min="20" max="39" step="0.5" value="27">
-                    <input type="number" class="threshold-input" id="inputTempMax" min="21" max="40" step="0.5" value="33">
+                    <input type="number" class="threshold-input" id="inputTempMin" min="20" max="39" step="0.5" value="27" aria-label="Minimum ambient temperature">
+                    <input type="number" class="threshold-input" id="inputTempMax" min="21" max="40" step="0.5" value="33" aria-label="Maximum ambient temperature">
                 </div>
             </div>
             <button class="btn-primary" id="saveThresholdsBtn">Apply &amp; Sync Thresholds</button>
-            <div id="thresholdStatusMsg" style="font-size:12px;color:var(--text-muted);"></div>
+            <div id="thresholdStatusMsg" class="threshold-status" aria-live="polite"></div>
+            <p class="threshold-note">Synced live across connected sessions; defaults restore on server restart.</p>
         </div>
     </aside>
 
     <!-- Important Logs Drawer -->
-    <aside class="side-drawer" id="incidentsDrawer" aria-label="Important System Logs">
+    <aside class="side-drawer" id="incidentsDrawer" aria-label="Important System Logs" role="dialog" aria-modal="true">
         <div class="drawer-header">
             <h3>Important Logs</h3>
-            <button class="btn-ghost" id="closeIncidentsDrawer" style="height:32px;padding:0 10px;">
+            <button class="btn-ghost" id="closeIncidentsDrawer" aria-label="Close logs drawer" style="height:32px;padding:0 10px;">
                 <i class="ph-bold ph-x"></i>
             </button>
         </div>
@@ -538,12 +513,15 @@
 
     <!-- Manual Actuator Override Modal -->
     <div class="modal-card" id="overrideModal" role="dialog" aria-modal="true" aria-labelledby="overrideModalTitle">
-        <h3 id="overrideModalTitle" style="font-size:16px;font-weight:800;color:var(--text-heading);">Confirm Actuator Override</h3>
+        <div class="modal-header-row">
+            <h3 id="overrideModalTitle" style="font-size:16px;font-weight:800;color:var(--text-heading);">Confirm Actuator Override</h3>
+            <span class="override-transition" id="overrideTransitionPill">OFF → ON</span>
+        </div>
         <p id="overrideModalDesc" style="font-size:13px;color:var(--text-body);line-height:1.5;"></p>
-        <div id="overrideStatusMsg" style="font-size:12px;color:var(--zone-dry);display:none;"></div>
+        <div id="overrideStatusMsg" style="font-size:12px;color:var(--temp-hot);display:none;" aria-live="polite"></div>
         <div class="modal-actions">
             <button class="btn-secondary" id="cancelOverrideBtn">Cancel</button>
-            <button class="btn-primary" id="confirmOverrideBtn">Confirm</button>
+            <button class="btn-primary" id="confirmOverrideBtn">Confirm Override</button>
         </div>
     </div>
 

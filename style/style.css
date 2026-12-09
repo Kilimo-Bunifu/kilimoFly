@@ -28,10 +28,39 @@
             --temp-hot-soft: #FEE2E2;
 
             --dial-track: #E4EBE6;
-            --dial-ticks: #9FB2A5;
-            --dial-ticks-major: #475A4E;
-            --dial-num: #3B4D41;
-            --needle-color: #16241A;
+            --dial-ticks: rgba(20, 35, 24, 0.24);
+            --dial-ticks-medium: rgba(20, 35, 24, 0.48);
+            --dial-ticks-major: rgba(20, 35, 24, 0.82);
+            --dial-num: #2F4235;
+            --dial-face-bg: #F8FAF8;
+            --dial-face-stroke: rgba(20, 35, 24, 0.12);
+            --bezel-outer-fill: #EDF2EE;
+            --bezel-outer-stroke: rgba(20, 35, 24, 0.14);
+            --bezel-inner-stroke: rgba(20, 35, 24, 0.08);
+            --screw-fill: #D7E0DA;
+            --screw-stroke: rgba(20, 35, 24, 0.18);
+            --screw-slot: rgba(20, 35, 24, 0.45);
+            --dial-micro-fill: rgba(20, 35, 24, 0.65);
+            --dial-micro-sub-fill: rgba(20, 35, 24, 0.42);
+            --zone-tag-fill: rgba(20, 35, 24, 0.56);
+            --dial-glare-opacity: 0.18;
+
+            --needle-blade: #142318;
+            --needle-tail: #475A4E;
+            --needle-tip: #2D6A4F;
+            --pivot-ring: #DCE4DE;
+            --pivot-inner: #EEF3EF;
+            --pivot-core: #142318;
+
+            --temp-needle-blade: #DC2626;
+            --temp-needle-tail: #475A4E;
+            --temp-needle-tip: #991B1B;
+            --temp-pivot-base: #EEF3EF;
+            --temp-pivot-core: #DC2626;
+
+            --readout-bg: #F3F6F4;
+            --readout-border: rgba(20, 35, 24, 0.1);
+            --readout-shadow: inset 0 1px 2px rgba(20, 35, 24, 0.06);
 
             --shadow-subtle: 0 4px 20px -2px rgba(20, 35, 24, 0.05);
             --shadow-hover: 0 8px 30px -4px rgba(20, 35, 24, 0.08);
@@ -69,10 +98,39 @@
             --temp-hot-soft: rgba(244, 63, 94, 0.15);
 
             --dial-track: #1C2621;
-            --dial-ticks: #3F5247;
-            --dial-ticks-major: #7D9385;
+            --dial-ticks: rgba(255, 255, 255, 0.30);
+            --dial-ticks-medium: rgba(255, 255, 255, 0.58);
+            --dial-ticks-major: rgba(255, 255, 255, 0.90);
             --dial-num: #BFD0C5;
-            --needle-color: #EEF4F0;
+            --dial-face-bg: #0D1411;
+            --dial-face-stroke: rgba(0, 0, 0, 0.55);
+            --bezel-outer-fill: #18221D;
+            --bezel-outer-stroke: rgba(255, 255, 255, 0.12);
+            --bezel-inner-stroke: rgba(255, 255, 255, 0.08);
+            --screw-fill: #242A27;
+            --screw-stroke: rgba(255, 255, 255, 0.16);
+            --screw-slot: rgba(0, 0, 0, 0.65);
+            --dial-micro-fill: rgba(255, 255, 255, 0.65);
+            --dial-micro-sub-fill: rgba(255, 255, 255, 0.38);
+            --zone-tag-fill: rgba(255, 255, 255, 0.58);
+            --dial-glare-opacity: 0.42;
+
+            --needle-blade: #F8FAFC;
+            --needle-tail: #2A322E;
+            --needle-tip: #34D399;
+            --pivot-ring: #1A201D;
+            --pivot-inner: #333D38;
+            --pivot-core: #E2E8F0;
+
+            --temp-needle-blade: #FF4D4D;
+            --temp-needle-tail: #2B1F1B;
+            --temp-needle-tip: #FFFBEB;
+            --temp-pivot-base: #3A251E;
+            --temp-pivot-core: #FF6B4A;
+
+            --readout-bg: rgba(8, 12, 10, 0.68);
+            --readout-border: rgba(255, 255, 255, 0.12);
+            --readout-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.45);
 
             --shadow-subtle: 0 4px 20px -2px rgba(0, 0, 0, 0.35);
             --shadow-hover: 0 8px 30px -4px rgba(0, 0, 0, 0.5);
@@ -83,7 +141,11 @@
             padding: 0;
             box-sizing: border-box;
             border: none;
-            outline: none;
+        }
+
+        :focus-visible {
+            outline: 2px solid var(--primary);
+            outline-offset: 2px;
         }
 
         html, body {
@@ -362,47 +424,45 @@
             color: var(--temp-cold);
         }
 
-        /* Dial Stage: Centers dial within card, scales freely */
+        /* Dial Stage: Centers dial and places digital readout cleanly below without overlap */
         .dial-stage {
             flex: 1;
             min-height: 0;
             display: flex;
+            flex-direction: column;
             align-items: center;
             justify-content: center;
+            gap: 8px;
             position: relative;
         }
 
         .dial-svg {
             height: 100%;
-            max-height: calc(100vh - 330px);
+            max-height: calc(100vh - 385px);
             width: auto;
             max-width: 100%;
             display: block;
+            flex: 1 1 auto;
+            min-height: 0;
         }
 
-        /* Digital Readout (Avionics OLED Inset) */
+        /* Digital Readout (Theme-aware OLED / Instrument Inset) */
         .dial-readout {
-            position: absolute;
+            position: static;
+            flex-shrink: 0;
             text-align: center;
             pointer-events: none;
-            background: rgba(8, 12, 10, 0.56);
-            border: 1px solid rgba(255, 255, 255, 0.14);
+            background: var(--readout-bg);
+            border: 1px solid var(--readout-border);
             border-radius: 12px;
-            padding: 6px 16px 7px;
-            box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.45);
-        }
-
-        .dial-readout.moisture-pos {
-            bottom: 4%;
-        }
-
-        .dial-readout.temp-pos {
-            bottom: 3%;
+            padding: 6px 18px 7px;
+            box-shadow: var(--readout-shadow);
+            min-width: 164px;
         }
 
         .dial-num {
-            font-family: 'Outfit', sans-serif;
-            font-size: 36px;
+            font-family: var(--font-mono);
+            font-size: 32px;
             font-weight: 700;
             font-variant-numeric: tabular-nums;
             color: var(--text-heading);
@@ -411,8 +471,8 @@
         }
 
         .dial-num .unit {
-            font-size: 18px;
-            font-weight: 500;
+            font-size: 16px;
+            font-weight: 600;
             color: var(--text-muted);
             margin-left: 3px;
         }
@@ -427,47 +487,49 @@
 
         /* SVG Avionics Bezel & Dial Paths */
         .bezel-outer {
-            fill: rgba(12, 16, 14, 0.45);
-            stroke-width: 2.5;
+            fill: var(--bezel-outer-fill);
+            stroke: var(--bezel-outer-stroke);
+            stroke-width: 2;
         }
 
         .dial-face {
-            stroke: rgba(0, 0, 0, 0.55);
+            fill: var(--dial-face-bg);
+            stroke: var(--dial-face-stroke);
             stroke-width: 1.5;
         }
 
         .bezel-inner-hairline {
             fill: none;
-            stroke: rgba(255, 255, 255, 0.1);
+            stroke: var(--bezel-inner-stroke);
             stroke-width: 1;
         }
 
         .bezel-screw circle {
-            fill: #242A27;
-            stroke: rgba(255, 255, 255, 0.16);
+            fill: var(--screw-fill);
+            stroke: var(--screw-stroke);
             stroke-width: 0.8;
         }
 
         .bezel-screw line {
-            stroke: rgba(0, 0, 0, 0.65);
+            stroke: var(--screw-slot);
             stroke-width: 1.1;
             stroke-linecap: round;
         }
 
         .dial-micro-label {
-            font-family: 'Plus Jakarta Sans', sans-serif;
+            font-family: var(--font-mono);
             font-size: 8.5px;
             font-weight: 700;
-            letter-spacing: 1.6px;
-            fill: rgba(255, 255, 255, 0.65);
+            letter-spacing: 1.4px;
+            fill: var(--dial-micro-fill);
         }
 
         .dial-micro-sub {
-            font-family: 'Plus Jakarta Sans', sans-serif;
+            font-family: var(--font-mono);
             font-size: 7px;
             font-weight: 600;
-            letter-spacing: 1.4px;
-            fill: rgba(255, 255, 255, 0.38);
+            letter-spacing: 1.2px;
+            fill: var(--dial-micro-sub-fill);
         }
 
         .gauge-track-bg {
@@ -524,84 +586,84 @@
         }
 
         .gauge-tick.minor {
-            stroke: rgba(255, 255, 255, 0.32);
+            stroke: var(--dial-ticks);
             stroke-width: 1;
             stroke-linecap: round;
         }
 
         .gauge-tick.medium {
-            stroke: rgba(255, 255, 255, 0.62);
+            stroke: var(--dial-ticks-medium);
             stroke-width: 1.5;
             stroke-linecap: round;
         }
 
         .gauge-tick.major {
-            stroke: rgba(255, 255, 255, 0.95);
+            stroke: var(--dial-ticks-major);
             stroke-width: 2.2;
             stroke-linecap: round;
         }
 
         .gauge-num {
-            font-family: 'Outfit', sans-serif;
-            font-size: 11.5px;
+            font-family: var(--font-mono);
+            font-size: 11px;
             font-weight: 700;
             fill: var(--dial-num);
-            letter-spacing: 0.3px;
+            letter-spacing: 0.2px;
         }
 
         /* Avionics Needle & Machined Hub */
         .needle-tail {
-            fill: #2A322E;
-            stroke: rgba(255, 255, 255, 0.25);
+            fill: var(--needle-tail);
+            stroke: var(--bezel-inner-stroke);
             stroke-width: 0.6;
         }
 
         .needle-blade {
-            fill: #F8FAFC;
+            fill: var(--needle-blade);
         }
 
         .needle-tip {
-            fill: #34D399;
+            fill: var(--needle-tip);
         }
 
         .pivot-ring {
-            fill: #1A201D;
-            stroke: rgba(255, 255, 255, 0.35);
+            fill: var(--pivot-ring);
+            stroke: var(--bezel-outer-stroke);
             stroke-width: 1.5;
         }
 
         .pivot-inner {
-            fill: #333D38;
-            stroke: rgba(255, 255, 255, 0.2);
+            fill: var(--pivot-inner);
+            stroke: var(--bezel-inner-stroke);
             stroke-width: 1;
         }
 
         .pivot-core {
-            fill: #E2E8F0;
+            fill: var(--pivot-core);
         }
 
         .temp-needle-blade {
-            fill: #FF4D4D;
+            fill: var(--temp-needle-blade);
         }
 
         .temp-needle-tip {
-            fill: #FFFBEB;
+            fill: var(--temp-needle-tip);
         }
 
         .temp-needle-tail {
-            fill: #2B1F1B;
-            stroke: rgba(255, 255, 255, 0.22);
+            fill: var(--temp-needle-tail);
+            stroke: var(--bezel-inner-stroke);
             stroke-width: 0.6;
         }
 
         .temp-pivot-base {
-            fill: #3A251E;
-            stroke: rgba(255, 255, 255, 0.22);
+            fill: var(--temp-pivot-base);
+            stroke: var(--bezel-inner-stroke);
             stroke-width: 1;
         }
 
         .temp-pivot-core {
-            fill: #FF6B4A;
+            fill: var(--temp-pivot-core);
         }
 
         /* Legend Strip */
@@ -699,335 +761,45 @@
             to { transform: rotate(360deg); }
         }
 
-        /* Soil Moisture Card: Frosted Rain Window Background Effect */
-        .moisture-rain-card {
-            position: relative;
-            overflow: hidden;
-            background: #333;
-            --rain-image: url("https://farm8.staticflickr.com/7238/6880444874_a691311ced_k.jpg");
-            --text-heading: rgba(255, 255, 255, 0.95);
-            --text-muted: rgba(255, 255, 255, 0.78);
-            --dial-track: rgba(255, 255, 255, 0.18);
-            --dial-ticks: rgba(255, 255, 255, 0.45);
-            --dial-ticks-major: rgba(255, 255, 255, 0.85);
-            --dial-num: rgba(255, 255, 255, 0.88);
-            --needle-color: #FFFFFF;
-        }
-
-        .moisture-rain-card > .gauge-header,
-        .moisture-rain-card > .dial-stage,
-        .moisture-rain-card > .gauge-legend {
-            position: relative;
-            z-index: 3;
-        }
-
-        .moisture-rain-card .status-pill {
-            background: rgba(255, 255, 255, 0.16);
-            color: rgba(255, 255, 255, 0.92);
-            backdrop-filter: blur(4px);
-        }
-
-        .moisture-rain-card .status-pill.optimal {
-            background: rgba(64, 145, 108, 0.35);
-            color: #D8F3DC;
-        }
-
-        .moisture-rain-card .status-pill.warn {
-            background: rgba(245, 158, 11, 0.32);
-            color: #FEF3C7;
-        }
-
-        .moisture-rain-card .status-pill.alert {
-            background: rgba(244, 63, 94, 0.35);
-            color: #FFE4E6;
-        }
-
-        .moisture-rain-card .pivot-ring {
-            fill: rgba(30, 35, 32, 0.85);
-        }
-
-        .rain-window-bg {
-            position: absolute;
-            inset: 0;
-            z-index: 0;
-            border-radius: inherit;
-            overflow: hidden;
-            pointer-events: none;
-        }
-
-        .rain-blurred {
-            position: absolute;
-            inset: -16px;
-            filter: blur(12px);
-        }
-
-        .rain-photo {
-            width: 100%;
-            height: 100%;
-            background-image: var(--rain-image);
-            background-size: cover;
-            background-position: 50%;
-        }
-
-        .rain-layer,
-        .rain-shadows,
-        .rain-drops {
-            position: absolute;
-            inset: 0;
-        }
-
-        .rain-layer {
-            z-index: 1;
-        }
-
-        .rain-frosted {
-            position: absolute;
-            inset: 0;
-            z-index: 2;
-            background: #333;
-            opacity: 0.3125;
-            border-radius: inherit;
-        }
-
-        .rain-drop {
-            position: absolute;
-            border-radius: 100%;
-            background-image: var(--rain-image);
-            background-position: 50%;
-            opacity: 0.5;
-            filter: blur(0.5px);
-            will-change: transform, opacity;
-        }
-
-        .rain-shadow {
-            position: absolute;
-            z-index: 5;
-            margin-left: 2px;
-            margin-top: 1px;
-            border-radius: 100%;
-            box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.1);
-            will-change: transform, opacity;
-        }
-
-        @keyframes streaking {
-            from {
-                opacity: 0;
-                transform: rotateY(180deg);
-            }
-            5% {
-                opacity: 0.5;
-            }
-            50% {
-                transform: translateY(calc(var(--rain-travel, 420px) * 0.25)) rotateY(180deg);
-            }
-            to {
-                transform: translateY(var(--rain-travel, 420px)) rotateY(180deg);
-            }
-        }
-
-        /* Temperature Card: XYZ Glassmorphism over Flame */
-        .temp-glass-card {
-            position: relative;
-            overflow: hidden;
-            --flame-accent: hsl(24, 95%, 55%);
-            --flame-glow: hsl(38, 95%, 72%);
-            --white0: hsla(0, 0%, 100%, 0);
-            --white50: hsla(0, 0%, 100%, 0.05);
-            --white200: hsla(0, 0%, 100%, 0.18);
-            --white: hsl(0, 0%, 100%);
-            --text-heading: rgba(255, 255, 255, 0.96);
-            --text-muted: rgba(255, 236, 214, 0.8);
-            --dial-track: hsla(0, 0%, 100%, 0.14);
-            --dial-ticks: hsla(0, 0%, 100%, 0.42);
-            --dial-ticks-major: hsla(0, 0%, 100%, 0.85);
-            --dial-num: rgba(255, 245, 232, 0.92);
-            --needle-color: #FFFFFF;
-            background: #0B0705;
-            box-shadow: 0 12px 32px -4px rgba(15, 7, 3, 0.45);
-        }
-
-        .temp-glass-card:hover {
-            box-shadow: 0 16px 40px -4px rgba(235, 95, 20, 0.25);
-        }
-
-        .temp-glass-card > .gauge-header,
-        .temp-glass-card > .dial-stage,
-        .temp-glass-card > .gauge-legend {
-            position: relative;
-            z-index: 2;
-        }
-
-        .temp-glass-backdrop {
-            position: absolute;
-            inset: 0;
-            z-index: 0;
-            border-radius: inherit;
-            overflow: hidden;
-            pointer-events: none;
-            background: #080504;
-        }
-
-        .temp-glass-flame {
-            position: absolute;
-            width: 112%;
-            height: 112%;
-            top: -6%;
-            left: -6%;
-            object-fit: cover;
-            object-position: center 65%;
-            opacity: 0.92;
-            filter: blur(10px);
-            transform-origin: center bottom;
-            animation: flameFlicker 3.2s ease-in-out infinite alternate;
-        }
-
-        @keyframes flameFlicker {
-            0% {
-                transform: scale(1) translateY(0);
-                filter: blur(10px) brightness(0.95) saturate(1.05);
-            }
-            50% {
-                transform: scale(1.03, 1.05) translateY(-2px);
-                filter: blur(10px) brightness(1.08) saturate(1.15);
-            }
-            100% {
-                transform: scale(1.01, 0.99) translateY(1px);
-                filter: blur(10px) brightness(0.98) saturate(1.08);
-            }
-        }
-
-        .temp-glass-surface {
-            position: absolute;
-            inset: 0;
-            z-index: 1;
-            border-radius: inherit;
-            pointer-events: none;
-            backdrop-filter: blur(12px);
-            -webkit-backdrop-filter: blur(12px);
-            background-image: linear-gradient(90deg, var(--white200), var(--white50));
-        }
-
-        .temp-glass-surface::before,
-        .temp-glass-surface::after {
-            content: "";
-            display: block;
-            position: absolute;
-            inset: 0;
-            border-radius: inherit;
-            pointer-events: none;
-        }
-
-        .temp-glass-surface::before {
-            border: 1px solid rgba(255, 255, 255, 0.45);
-            -webkit-mask-image: linear-gradient(135deg, var(--white), var(--white0) 50%);
-            mask-image: linear-gradient(135deg, var(--white), var(--white0) 50%);
-        }
-
-        .temp-glass-surface::after {
-            border: 1px solid rgba(249, 115, 22, 0.45);
-            -webkit-mask-image: linear-gradient(135deg, var(--white0) 50%, var(--white));
-            mask-image: linear-gradient(135deg, var(--white0) 50%, var(--white));
-        }
-
-        .temp-glass-card .gauge-header-title h2 {
-            color: #FFF4E6;
-        }
-
-        .temp-glass-card .status-pill {
-            background: hsla(0, 0%, 100%, 0.14);
-            color: rgba(255, 255, 255, 0.92);
-            backdrop-filter: blur(4px);
-        }
-
-        .temp-glass-card .status-pill.cold {
-            background: hsla(199, 95%, 60%, 0.28);
-            color: #E0F2FE;
-        }
-
-        .temp-glass-card .status-pill.optimal {
-            background: hsla(152, 70%, 45%, 0.32);
-            color: #D8F3DC;
-        }
-
-        .temp-glass-card .status-pill.alert {
-            background: hsla(350, 89%, 60%, 0.32);
-            color: #FFE4E6;
-        }
-
         /* Avionics Target Bugs & Session Peak Tell-Tales */
         .target-bug {
-            fill: #34D399;
-            stroke: rgba(0, 0, 0, 0.7);
-            stroke-width: 0.7;
+            fill: var(--primary);
+            stroke: var(--dial-face-bg);
+            stroke-width: 0.9;
         }
 
         .peak-marker polygon {
-            stroke: rgba(0, 0, 0, 0.75);
-            stroke-width: 0.6;
+            stroke: var(--dial-face-bg);
+            stroke-width: 0.8;
         }
 
         .peak-min polygon {
-            fill: #38BDF8;
+            fill: var(--zone-wet);
         }
 
         .peak-max polygon {
-            fill: #F59E0B;
+            fill: var(--zone-dry);
         }
 
         .peak-reset-btn {
             display: inline-flex;
             align-items: center;
             gap: 4px;
-            background: rgba(255, 255, 255, 0.12);
-            color: rgba(255, 255, 255, 0.85);
-            border: 1px solid rgba(255, 255, 255, 0.18);
+            background: var(--surface-subtle);
+            color: var(--text-muted);
+            border: 1px solid var(--hairline-border);
             border-radius: 999px;
             padding: 2px 9px;
             font-size: 11px;
             font-weight: 600;
             cursor: pointer;
-            transition: background 0.2s ease, transform 0.15s ease;
+            transition: background 0.2s ease, color 0.2s ease, transform 0.15s ease;
         }
 
         .peak-reset-btn:hover {
-            background: rgba(255, 255, 255, 0.22);
+            background: var(--surface-hover);
+            color: var(--text-heading);
             transform: translateY(-1px);
-        }
-
-        /* Dynamic Weather & Flame Intensity Modifiers */
-        .moisture-rain-card.rain-light .rain-layer {
-            opacity: 0.45;
-            transition: opacity 0.6s ease;
-        }
-
-        .moisture-rain-card.rain-steady .rain-layer {
-            opacity: 0.85;
-            transition: opacity 0.6s ease;
-        }
-
-        .moisture-rain-card.rain-heavy .rain-layer {
-            opacity: 1;
-            transition: opacity 0.6s ease;
-        }
-
-        .moisture-rain-card.rain-heavy .rain-frosted {
-            opacity: 0.22;
-            transition: opacity 0.6s ease;
-        }
-
-        .temp-glass-card.flame-cool .temp-glass-flame {
-            opacity: 0.52;
-            transition: opacity 0.6s ease;
-        }
-
-        .temp-glass-card.flame-optimal .temp-glass-flame {
-            opacity: 0.85;
-            transition: opacity 0.6s ease;
-        }
-
-        .temp-glass-card.flame-hot .temp-glass-flame {
-            opacity: 1;
-            transition: opacity 0.6s ease;
         }
 
         /* Actuator Annunciator Backlighting */
@@ -1542,32 +1314,52 @@
             filter: brightness(0.96);
         }
 
-        /* Glassmorphic Gauge Depth, Zone Glow & Colorblind Perimeter Tags */
+        /* State-Driven Gauge Card Accent & Colorblind Perimeter Tags */
         .gauge-card {
+            position: relative;
+            overflow: hidden;
             border: 1px solid var(--hairline-border);
             transition: box-shadow 0.45s ease, border-color 0.45s ease, transform 0.25s ease;
         }
 
+        .gauge-card::before {
+            content: "";
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 3px;
+            background: transparent;
+            transition: background 0.35s ease;
+        }
+
         .gauge-card.zone-optimal-glow {
-            border-color: rgba(45, 106, 79, 0.35);
-            box-shadow: 0 8px 30px -6px rgba(45, 106, 79, 0.22);
+            border-color: rgba(45, 106, 79, 0.32);
+            box-shadow: 0 8px 30px -6px rgba(45, 106, 79, 0.14);
         }
+        .gauge-card.zone-optimal-glow::before { background: var(--zone-optimal); }
+
         .gauge-card.zone-warn-glow {
-            border-color: rgba(217, 119, 6, 0.4);
-            box-shadow: 0 8px 30px -6px rgba(217, 119, 6, 0.22);
+            border-color: rgba(217, 119, 6, 0.38);
+            box-shadow: 0 8px 30px -6px rgba(217, 119, 6, 0.16);
         }
+        .gauge-card.zone-warn-glow::before { background: var(--zone-dry); }
+
         .gauge-card.zone-cold-glow {
-            border-color: rgba(37, 99, 235, 0.38);
-            box-shadow: 0 8px 30px -6px rgba(37, 99, 235, 0.22);
+            border-color: rgba(37, 99, 235, 0.36);
+            box-shadow: 0 8px 30px -6px rgba(37, 99, 235, 0.16);
         }
+        .gauge-card.zone-cold-glow::before { background: var(--temp-cold); }
+
         .gauge-card.zone-alert-glow {
-            border-color: rgba(220, 38, 38, 0.45);
-            box-shadow: 0 8px 30px -6px rgba(220, 38, 38, 0.26);
+            border-color: rgba(220, 38, 38, 0.42);
+            box-shadow: 0 8px 30px -6px rgba(220, 38, 38, 0.2);
         }
+        .gauge-card.zone-alert-glow::before { background: var(--temp-hot); }
 
         .dial-glass-glare {
             pointer-events: none;
-            opacity: 0.48;
+            opacity: var(--dial-glare-opacity);
         }
 
         .zone-perimeter-tag {
@@ -1575,7 +1367,7 @@
             font-size: 7.5px;
             font-weight: 800;
             letter-spacing: 0.12em;
-            fill: rgba(255, 255, 255, 0.58);
+            fill: var(--zone-tag-fill);
             pointer-events: none;
         }
 
@@ -1907,6 +1699,51 @@
             transform: translate(-50%, -50%) scale(1);
         }
 
+        .modal-header-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+        }
+
+        .override-transition {
+            font-family: var(--font-mono);
+            font-size: 11px;
+            font-weight: 700;
+            padding: 4px 10px;
+            border-radius: var(--radius-pill);
+            background: var(--surface-subtle);
+            color: var(--text-heading);
+            white-space: nowrap;
+        }
+
+        .override-transition.to-on {
+            background: var(--primary-soft);
+            color: var(--primary);
+        }
+
+        .override-transition.to-off {
+            background: var(--zone-dry-soft);
+            color: var(--zone-dry);
+        }
+
+        .threshold-status {
+            font-size: 12px;
+            font-weight: 600;
+            color: var(--primary);
+            min-height: 16px;
+        }
+
+        .threshold-status.error {
+            color: var(--temp-hot);
+        }
+
+        .threshold-note {
+            font-size: 11px;
+            color: var(--text-muted);
+            line-height: 1.45;
+        }
+
         .modal-actions {
             display: flex;
             justify-content: flex-end;
@@ -2016,15 +1853,47 @@
 
         /* 2D Operating Envelope Mini-Plot */
         .envelope-mini-wrap {
+            position: relative;
             flex-shrink: 0;
             display: flex;
             align-items: center;
         }
 
         .envelope-svg {
-            width: 84px;
-            height: 48px;
+            width: 100px;
+            height: 56px;
             display: block;
+        }
+
+        .envelope-axis-label {
+            font-family: var(--font-mono);
+            font-size: 6.5px;
+            font-weight: 700;
+            fill: var(--text-muted);
+        }
+
+        .envelope-tooltip {
+            position: absolute;
+            bottom: calc(100% + 6px);
+            left: 50%;
+            transform: translateX(-50%);
+            background: var(--text-heading);
+            color: var(--bg-page);
+            font-family: var(--font-mono);
+            font-size: 10px;
+            font-weight: 700;
+            padding: 4px 8px;
+            border-radius: 6px;
+            white-space: nowrap;
+            pointer-events: none;
+            opacity: 0;
+            transition: opacity 0.15s ease;
+            z-index: 20;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.22);
+        }
+
+        .envelope-tooltip.visible {
+            opacity: 1;
         }
 
         .envelope-bg {
@@ -2071,10 +1940,10 @@
             text-transform: uppercase;
         }
 
-        .dial-delta.in-band { color: #34D399; }
-        .dial-delta.above { color: #F87171; }
-        .dial-delta.below { color: #FBBF24; }
-        .dial-delta.cached { color: #38BDF8; }
+        .dial-delta.in-band { color: var(--zone-optimal); }
+        .dial-delta.above { color: var(--temp-hot); }
+        .dial-delta.below { color: var(--zone-dry); }
+        .dial-delta.cached { color: var(--zone-wet); }
 
         .skeleton-pulse {
             display: inline-block;

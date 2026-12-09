@@ -145,10 +145,10 @@ export function computeRateOfChange(samples, unit) {
 export function updateEnvelopeTargetBox(thresholds) {
     const box = document.getElementById('envelopeTargetBox');
     if (!box) return;
-    const x1 = (thresholds.moisture_min / 100) * 84;
-    const x2 = (thresholds.moisture_max / 100) * 84;
-    const yTop = 48 - ((thresholds.temp_max - 20) / 20) * 48;
-    const yBot = 48 - ((thresholds.temp_min - 20) / 20) * 48;
+    const x1 = 16 + (thresholds.moisture_min / 100) * 80;
+    const x2 = 16 + (thresholds.moisture_max / 100) * 80;
+    const yTop = 44 - ((thresholds.temp_max - 20) / 20) * 40;
+    const yBot = 44 - ((thresholds.temp_min - 20) / 20) * 40;
     box.setAttribute('x', x1.toFixed(1));
     box.setAttribute('y', yTop.toFixed(1));
     box.setAttribute('width', Math.max(2, x2 - x1).toFixed(1));
@@ -161,8 +161,8 @@ export function updateEnvelopePlot(trailPoints, moisture, temp, thresholds) {
     if (!dot || !trail || moisture === null || temp === null) return;
 
     const toXY = (m, t) => {
-        const x = Math.max(3, Math.min(81, (m / 100) * 84));
-        const y = Math.max(3, Math.min(45, 48 - ((t - 20) / 20) * 48));
+        const x = Math.max(18, Math.min(94, 16 + (m / 100) * 80));
+        const y = Math.max(6, Math.min(42, 44 - ((t - 20) / 20) * 40));
         return [x, y];
     };
 
@@ -180,6 +180,31 @@ export function updateEnvelopePlot(trailPoints, moisture, temp, thresholds) {
         }).join(' ');
         trail.setAttribute('d', d);
     }
+}
+
+export function bindEnvelopeTooltip(getState) {
+    const wrap = document.getElementById('envelopeWrap');
+    const tooltip = document.getElementById('envelopeTooltip');
+    if (!wrap || !tooltip) return;
+
+    const show = () => {
+        const { moisture, temp, thresholds } = getState();
+        if (moisture === null || temp === null) {
+            tooltip.textContent = `Target: ${thresholds.moisture_min}–${thresholds.moisture_max}% • ${thresholds.temp_min}–${thresholds.temp_max}°C`;
+        } else {
+            const inBand = moisture >= thresholds.moisture_min && moisture <= thresholds.moisture_max
+                && temp >= thresholds.temp_min && temp <= thresholds.temp_max;
+            tooltip.textContent = `${moisture.toFixed(1)}% • ${temp.toFixed(1)}°C (${inBand ? 'In Band' : 'Out of Band'})`;
+        }
+        tooltip.classList.add('visible');
+    };
+
+    const hide = () => tooltip.classList.remove('visible');
+
+    wrap.addEventListener('pointerenter', show);
+    wrap.addEventListener('pointerdown', show);
+    wrap.addEventListener('pointerleave', hide);
+    wrap.addEventListener('pointercancel', hide);
 }
 
 export function bindSparklineTooltip(svgId, hoverDotId, tooltipId, getSamples, minDomain, maxDomain, unit) {
