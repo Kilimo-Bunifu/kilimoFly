@@ -102,6 +102,126 @@ export function updateGaugeThresholdGeometry(thresholds) {
     setTxt('tempLegendCold', `Cool <${tMin}°`);
     setTxt('tempLegendOpt', `Optimal ${tMin}-${tMax}°`);
     setTxt('tempLegendHot', `Warm >${tMax}°`);
+
+    // Update interactive side color scale proportions & meanings
+    const setSeg = (id, pct, meaning, colorVar) => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        el.style.setProperty('--seg-pct', `${Math.max(4, pct).toFixed(1)}%`);
+        el.dataset.meaning = meaning;
+        el.dataset.color = colorVar;
+        el.title = meaning;
+        el.setAttribute('aria-label', meaning);
+    };
+
+    setSeg('moistureSegBtnDry', mMin, `Dry <${mMin}%`, 'var(--zone-dry)');
+    setSeg('moistureSegBtnOpt', mMax - mMin, `Optimal ${mMin}–${mMax}%`, 'var(--zone-optimal)');
+    setSeg('moistureSegBtnWet', 100 - mMax, `Wet >${mMax}%`, 'var(--zone-wet)');
+
+    setSeg('tempSegBtnCold', ((tMin - 20) / 20) * 100, `Cool <${tMin}°C`, 'var(--temp-cold)');
+    setSeg('tempSegBtnOpt', ((tMax - tMin) / 20) * 100, `Optimal ${tMin}–${tMax}°C`, 'var(--temp-optimal)');
+    setSeg('tempSegBtnHot', ((40 - tMax) / 20) * 100, `Warm >${tMax}°C`, 'var(--temp-hot)');
+
+    // Refresh active/default callout labels
+    [
+        ['moistureZoneScale', 'moistureScaleText', 'moistureScaleDot', 'moistureSegBtnOpt'],
+        ['tempZoneScale', 'tempScaleText', 'tempScaleDot', 'tempSegBtnOpt'],
+    ].forEach(([scaleId, textId, dotId, defaultSegId]) => {
+        const scaleEl = document.getElementById(scaleId);
+        const textEl = document.getElementById(textId);
+        const dotEl = document.getElementById(dotId);
+        if (!scaleEl || !textEl || !dotEl) return;
+        const selected = scaleEl.querySelector('.zone-scale-seg.selected') || document.getElementById(defaultSegId);
+        if (selected?.dataset.meaning) {
+            textEl.textContent = selected.dataset.meaning;
+            dotEl.style.background = selected.dataset.color || 'var(--zone-optimal)';
+        }
+    });
+}
+
+export function initInteractiveZoneScales(onOpenThresholds) {
+    const clearCallbacks = [];
+
+    const setupScale = (scaleId, dialSvgId, textId, dotId) => {
+        const scaleEl = document.getElementById(scaleId);
+        const dialSvg = document.getElementById(dialSvgId);
+        const textEl = document.getElementById(textId);
+        const dotEl = document.getElementById(dotId);
+        const calloutBtn = scaleEl?.querySelector('.zone-scale-callout');
+        if (!scaleEl || !dialSvg || !textEl || !dotEl || !calloutBtn) return;
+
+        const buttons = Array.from(scaleEl.querySelectorAll('.zone-scale-seg'));
+        const clearHighlight = () => {
+            buttons.forEach(b => {
+                b.classList.remove('selected');
+                b.setAttribute('aria-pressed', 'false');
+            });
+            dialSvg.classList.remove('has-zone-focus');
+            dialSvg.querySelectorAll('.is-highlighted').forEach(a => a.classList.remove('is-highlighted'));
+            calloutBtn.classList.remove('visible');
+        };
+        clearCallbacks.push({ scaleEl, clearHighlight });
+
+        buttons.forEach(btn => {
+            btn.addEventListener('click', (e) => {
+                e.stopPropagation();
+                const wasSelected = btn.classList.contains('selected');
+                clearCallbacks.forEach(c => c.clearHighlight());
+                if (!wasSelected) {
+                    btn.classList.add('selected');
+                    btn.setAttribute('aria-pressed', 'true');
+                    textEl.textContent = btn.dataset.meaning || '';
+                    dotEl.style.background = btn.dataset.color || 'var(--zone-optimal)';
+                    calloutBtn.classList.add('visible');
+                    const arcEl = document.getElementById(btn.dataset.arc);
+                    if (arcEl) {
+                        dialSvg.classList.add('has-zone-focus');
+                        arcEl.classList.add('is-highlighted');
+                    }
+                }
+            });
+        });
+
+        calloutBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            clearHighlight();
+            if (typeof onOpenThresholds === 'function') onOpenThresholds();
+        });
+    };
+
+    setupScale('moistureZoneScale', 'moistureDialSvg', 'moistureScaleText', 'moistureScaleDot');
+    setupScale('tempZoneScale', 'tempDialSvg', 'tempScaleText', 'tempScaleDot');
+
+    document.addEventListener('click', (e) => {
+        clearCallbacks.forEach(({ scaleEl, clearHighlight }) => {
+            if (!scaleEl.contains(e.target)) {
+                clearHighlight();
+            }
+        });
+    });
+
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') {
+            clearCallbacks.forEach(c => c.clearHighlight());
+        }
+    });
+}
+
+export function updateScaleLivePin(type, value) {
+    if (value === null || value === undefined || isNaN(value)) return;
+    if (type === 'moisture') {
+        const pin = document.getElementById('moistureScalePin');
+        if (!pin) return;
+        const pct = Math.max(0, Math.min(100, Number(value)));
+        pin.style.display = 'block';
+        pin.style.setProperty('--pin-pct', `${pct.toFixed(1)}%`);
+    } else if (type === 'temperature') {
+        const pin = document.getElementById('tempScalePin');
+        if (!pin) return;
+        const pct = Math.max(0, Math.min(100, ((Number(value) - 20) / 20) * 100));
+        pin.style.display = 'block';
+        pin.style.setProperty('--pin-pct', `${pct.toFixed(1)}%`);
+    }
 }
 
 export function renderSparkline(pathId, areaId, samples, minDomain, maxDomain) {
@@ -144,41 +264,90 @@ export function computeRateOfChange(samples, unit) {
 
 export function updateEnvelopeTargetBox(thresholds) {
     const box = document.getElementById('envelopeTargetBox');
-    if (!box) return;
-    const x1 = 16 + (thresholds.moisture_min / 100) * 80;
-    const x2 = 16 + (thresholds.moisture_max / 100) * 80;
-    const yTop = 44 - ((thresholds.temp_max - 20) / 20) * 40;
-    const yBot = 44 - ((thresholds.temp_min - 20) / 20) * 40;
-    box.setAttribute('x', x1.toFixed(1));
-    box.setAttribute('y', yTop.toFixed(1));
-    box.setAttribute('width', Math.max(2, x2 - x1).toFixed(1));
-    box.setAttribute('height', Math.max(2, yBot - yTop).toFixed(1));
+    if (box) {
+        const x1 = 20 + (thresholds.moisture_min / 100) * 80;
+        const x2 = 20 + (thresholds.moisture_max / 100) * 80;
+        const yTop = 44 - ((thresholds.temp_max - 20) / 20) * 40;
+        const yBot = 44 - ((thresholds.temp_min - 20) / 20) * 40;
+        box.setAttribute('x', x1.toFixed(1));
+        box.setAttribute('y', yTop.toFixed(1));
+        box.setAttribute('width', Math.max(2, x2 - x1).toFixed(1));
+        box.setAttribute('height', Math.max(2, yBot - yTop).toFixed(1));
+    }
+
+    const largeBox = document.getElementById('envelopeLargeTargetBox');
+    if (largeBox) {
+        const lx1 = 58 + (thresholds.moisture_min / 100) * 320;
+        const lx2 = 58 + (thresholds.moisture_max / 100) * 320;
+        const lyTop = 190 - ((thresholds.temp_max - 20) / 20) * 176;
+        const lyBot = 190 - ((thresholds.temp_min - 20) / 20) * 176;
+        largeBox.setAttribute('x', lx1.toFixed(1));
+        largeBox.setAttribute('y', lyTop.toFixed(1));
+        largeBox.setAttribute('width', Math.max(4, lx2 - lx1).toFixed(1));
+        largeBox.setAttribute('height', Math.max(4, lyBot - lyTop).toFixed(1));
+    }
+
+    const targetEl = document.getElementById('envelopeModalTarget');
+    if (targetEl) {
+        targetEl.textContent = `Target: ${thresholds.moisture_min}–${thresholds.moisture_max}% • ${thresholds.temp_min}–${thresholds.temp_max}°C`;
+    }
 }
 
 export function updateEnvelopePlot(trailPoints, moisture, temp, thresholds) {
     const dot = document.getElementById('envelopeDot');
     const trail = document.getElementById('envelopeTrail');
-    if (!dot || !trail || moisture === null || temp === null) return;
+    const largeDot = document.getElementById('envelopeLargeDot');
+    const largeTrail = document.getElementById('envelopeLargeTrail');
+    const readoutEl = document.getElementById('envelopeModalReadout');
 
-    const toXY = (m, t) => {
-        const x = Math.max(18, Math.min(94, 16 + (m / 100) * 80));
-        const y = Math.max(6, Math.min(42, 44 - ((t - 20) / 20) * 40));
-        return [x, y];
-    };
+    if (moisture === null || temp === null) return;
 
-    const [cx, cy] = toXY(moisture, temp);
-    dot.setAttribute('cx', cx.toFixed(1));
-    dot.setAttribute('cy', cy.toFixed(1));
     const inBand = moisture >= thresholds.moisture_min && moisture <= thresholds.moisture_max
         && temp >= thresholds.temp_min && temp <= thresholds.temp_max;
-    dot.classList.toggle('out-of-band', !inBand);
 
-    if (trailPoints.length >= 2) {
-        const d = trailPoints.slice(-24).map((p, idx) => {
-            const [px, py] = toXY(p.m, p.t);
-            return `${idx === 0 ? 'M' : 'L'} ${px.toFixed(1)} ${py.toFixed(1)}`;
-        }).join(' ');
-        trail.setAttribute('d', d);
+    if (dot && trail) {
+        const toXY = (m, t) => {
+            const x = Math.max(22, Math.min(98, 20 + (m / 100) * 80));
+            const y = Math.max(6, Math.min(42, 44 - ((t - 20) / 20) * 40));
+            return [x, y];
+        };
+        const [cx, cy] = toXY(moisture, temp);
+        dot.setAttribute('cx', cx.toFixed(1));
+        dot.setAttribute('cy', cy.toFixed(1));
+        dot.classList.toggle('out-of-band', !inBand);
+
+        if (trailPoints.length >= 2) {
+            const d = trailPoints.slice(-24).map((p, idx) => {
+                const [px, py] = toXY(p.m, p.t);
+                return `${idx === 0 ? 'M' : 'L'} ${px.toFixed(1)} ${py.toFixed(1)}`;
+            }).join(' ');
+            trail.setAttribute('d', d);
+        }
+    }
+
+    if (largeDot && largeTrail) {
+        const toLargeXY = (m, t) => {
+            const x = Math.max(63, Math.min(373, 58 + (m / 100) * 320));
+            const y = Math.max(19, Math.min(185, 190 - ((t - 20) / 20) * 176));
+            return [x, y];
+        };
+        const [lcx, lcy] = toLargeXY(moisture, temp);
+        largeDot.setAttribute('cx', lcx.toFixed(1));
+        largeDot.setAttribute('cy', lcy.toFixed(1));
+        largeDot.classList.toggle('out-of-band', !inBand);
+
+        if (trailPoints.length >= 2) {
+            const ld = trailPoints.map((p, idx) => {
+                const [px, py] = toLargeXY(p.m, p.t);
+                return `${idx === 0 ? 'M' : 'L'} ${px.toFixed(1)} ${py.toFixed(1)}`;
+            }).join(' ');
+            largeTrail.setAttribute('d', ld);
+        }
+    }
+
+    if (readoutEl) {
+        readoutEl.textContent = `${moisture.toFixed(1)}% • ${temp.toFixed(1)}°C (${inBand ? 'In Band' : 'Out of Band'})`;
+        readoutEl.className = `envelope-live-pill ${inBand ? 'in-band' : 'out-of-band'}`;
     }
 }
 

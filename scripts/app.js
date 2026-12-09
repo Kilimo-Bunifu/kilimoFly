@@ -3,6 +3,7 @@ import {
     easeInOutCubic,
     easeOutBackSubtle,
     easeOutCubic,
+    initMoistureRain,
     playDashboardEntrance,
     spinElementOnce,
     toggleThemeWithWipe,
@@ -18,10 +19,12 @@ import {
     bindSparklineTooltip,
     computeRateOfChange,
     initGaugeScales,
+    initInteractiveZoneScales,
     renderSparkline,
     updateEnvelopePlot,
     updateEnvelopeTargetBox,
     updateGaugeThresholdGeometry,
+    updateScaleLivePin,
 } from './gauges.js';
 
 const wsProtocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
@@ -154,6 +157,16 @@ const el = {
     exportCsvBtn: document.getElementById('exportCsvBtn'),
     exportBtn: document.getElementById('exportBtn'),
     loadingOverlay: document.getElementById('loadingOverlay'),
+    splashConnDot: document.getElementById('splashConnDot'),
+    splashConnText: document.getElementById('splashConnText'),
+    splashSpinner: document.getElementById('splashSpinner'),
+    splashActions: document.getElementById('splashActions'),
+    startHardwareBtn: document.getElementById('startHardwareBtn'),
+    startHardwareLabel: document.getElementById('startHardwareLabel'),
+    splashFeedback: document.getElementById('splashFeedback'),
+    splashFeedbackIcon: document.getElementById('splashFeedbackIcon'),
+    splashStatusMsg: document.getElementById('splashStatusMsg'),
+    skipSplashBtn: document.getElementById('skipSplashBtn'),
     dashboard: document.getElementById('dashboard'),
     exportWatermark: document.getElementById('exportWatermark'),
 
@@ -165,6 +178,21 @@ const el = {
     inputMoistureMax: document.getElementById('inputMoistureMax'),
     inputTempMin: document.getElementById('inputTempMin'),
     inputTempMax: document.getElementById('inputTempMax'),
+    rangeMoistureMin: document.getElementById('rangeMoistureMin'),
+    rangeMoistureMax: document.getElementById('rangeMoistureMax'),
+    rangeTempMin: document.getElementById('rangeTempMin'),
+    rangeTempMax: document.getElementById('rangeTempMax'),
+    moistureBandPreview: document.getElementById('moistureBandPreview'),
+    tempBandPreview: document.getElementById('tempBandPreview'),
+    moistureSegDry: document.getElementById('moistureSegDry'),
+    moistureSegOpt: document.getElementById('moistureSegOpt'),
+    moistureSegWet: document.getElementById('moistureSegWet'),
+    tempSegCold: document.getElementById('tempSegCold'),
+    tempSegOpt: document.getElementById('tempSegOpt'),
+    tempSegHot: document.getElementById('tempSegHot'),
+    moistureLiveMarker: document.getElementById('moistureLiveMarker'),
+    tempLiveMarker: document.getElementById('tempLiveMarker'),
+    resetThresholdsBtn: document.getElementById('resetThresholdsBtn'),
     saveThresholdsBtn: document.getElementById('saveThresholdsBtn'),
     thresholdStatusMsg: document.getElementById('thresholdStatusMsg'),
 
@@ -180,6 +208,10 @@ const el = {
     overrideStatusMsg: document.getElementById('overrideStatusMsg'),
     cancelOverrideBtn: document.getElementById('cancelOverrideBtn'),
     confirmOverrideBtn: document.getElementById('confirmOverrideBtn'),
+
+    envelopeWrap: document.getElementById('envelopeWrap'),
+    envelopeModal: document.getElementById('envelopeModal'),
+    closeEnvelopeModal: document.getElementById('closeEnvelopeModal'),
 
     playbackToggle: document.getElementById('playbackToggle'),
     playbackBar: document.getElementById('playbackBar'),
@@ -358,6 +390,7 @@ function closeAllDrawers() {
     el.settingsDrawer.classList.remove('open');
     el.incidentsDrawer.classList.remove('open');
     el.overrideModal.classList.remove('open');
+    el.envelopeModal?.classList.remove('open');
     if (lastFocusedEl && typeof lastFocusedEl.focus === 'function') {
         lastFocusedEl.focus();
         lastFocusedEl = null;
@@ -368,11 +401,24 @@ el.drawerBackdrop.addEventListener('click', closeAllDrawers);
 el.closeSettingsDrawer.addEventListener('click', closeAllDrawers);
 el.closeIncidentsDrawer.addEventListener('click', closeAllDrawers);
 el.cancelOverrideBtn.addEventListener('click', closeAllDrawers);
+el.closeEnvelopeModal?.addEventListener('click', closeAllDrawers);
+
+el.envelopeWrap?.addEventListener('click', () => {
+    const prevFocus = document.activeElement;
+    closeAllDrawers();
+    lastFocusedEl = prevFocus;
+    updateEnvelopeTargetBox(thresholds);
+    updateEnvelopePlot(envelopeTrail, lastMoistureVal, lastTempVal, thresholds);
+    el.drawerBackdrop.classList.add('open');
+    el.envelopeModal?.classList.add('open');
+    setTimeout(() => el.closeEnvelopeModal?.focus(), 60);
+});
 
 function openSettingsDrawer() {
     const prevFocus = document.activeElement;
     closeAllDrawers();
     lastFocusedEl = prevFocus;
+    updateThresholdEditorVisuals();
     el.drawerBackdrop.classList.add('open');
     el.settingsDrawer.classList.add('open');
     setTimeout(() => el.inputMoistureMin?.focus(), 60);
@@ -390,6 +436,103 @@ el.incidentsToggle.addEventListener('click', () => {
     setTimeout(() => el.closeIncidentsDrawer?.focus(), 60);
 });
 
+function updateThresholdEditorVisuals() {
+    const mMin = parseFloat(el.inputMoistureMin.value);
+    const mMax = parseFloat(el.inputMoistureMax.value);
+    const tMin = parseFloat(el.inputTempMin.value);
+    const tMax = parseFloat(el.inputTempMax.value);
+
+    const mValid = !isNaN(mMin) && !isNaN(mMax) && mMin >= 0 && mMax <= 100 && mMin < mMax;
+    const tValid = !isNaN(tMin) && !isNaN(tMax) && tMin >= 20 && tMax <= 40 && tMin < tMax;
+
+    if (mValid) {
+        if (el.rangeMoistureMin) el.rangeMoistureMin.value = mMin;
+        if (el.rangeMoistureMax) el.rangeMoistureMax.value = mMax;
+        if (el.moistureBandPreview) el.moistureBandPreview.textContent = `${mMin}–${mMax}%`;
+        if (el.moistureSegDry) el.moistureSegDry.style.width = `${mMin}%`;
+        if (el.moistureSegOpt) el.moistureSegOpt.style.width = `${mMax - mMin}%`;
+        if (el.moistureSegWet) el.moistureSegWet.style.width = `${100 - mMax}%`;
+    }
+
+    if (tValid) {
+        if (el.rangeTempMin) el.rangeTempMin.value = tMin;
+        if (el.rangeTempMax) el.rangeTempMax.value = tMax;
+        if (el.tempBandPreview) el.tempBandPreview.textContent = `${tMin}–${tMax}°C`;
+        const coldPct = ((tMin - 20) / 20) * 100;
+        const optPct = ((tMax - tMin) / 20) * 100;
+        const hotPct = ((40 - tMax) / 20) * 100;
+        if (el.tempSegCold) el.tempSegCold.style.width = `${coldPct}%`;
+        if (el.tempSegOpt) el.tempSegOpt.style.width = `${optPct}%`;
+        if (el.tempSegHot) el.tempSegHot.style.width = `${hotPct}%`;
+    }
+
+    if (el.moistureLiveMarker) {
+        if (lastMoistureVal !== null) {
+            el.moistureLiveMarker.style.display = 'block';
+            el.moistureLiveMarker.style.left = `${Math.max(0, Math.min(100, lastMoistureVal))}%`;
+        } else {
+            el.moistureLiveMarker.style.display = 'none';
+        }
+    }
+
+    if (el.tempLiveMarker) {
+        if (lastTempVal !== null) {
+            el.tempLiveMarker.style.display = 'block';
+            el.tempLiveMarker.style.left = `${Math.max(0, Math.min(100, ((lastTempVal - 20) / 20) * 100))}%`;
+        } else {
+            el.tempLiveMarker.style.display = 'none';
+        }
+    }
+
+    const allValid = mValid && tValid;
+    el.saveThresholdsBtn.disabled = !allValid;
+    if (!allValid) {
+        setThresholdStatus('Min must be below Max within 0–100% and 20–40°C.', true);
+    } else if (el.thresholdStatusMsg.classList.contains('error')) {
+        setThresholdStatus('', false);
+    }
+}
+
+function bindThresholdBandControls() {
+    el.rangeMoistureMin?.addEventListener('input', () => {
+        const val = Math.min(parseFloat(el.rangeMoistureMin.value), parseFloat(el.rangeMoistureMax.value) - 1);
+        el.rangeMoistureMin.value = val;
+        el.inputMoistureMin.value = val;
+        updateThresholdEditorVisuals();
+    });
+    el.rangeMoistureMax?.addEventListener('input', () => {
+        const val = Math.max(parseFloat(el.rangeMoistureMax.value), parseFloat(el.rangeMoistureMin.value) + 1);
+        el.rangeMoistureMax.value = val;
+        el.inputMoistureMax.value = val;
+        updateThresholdEditorVisuals();
+    });
+    el.rangeTempMin?.addEventListener('input', () => {
+        const val = Math.min(parseFloat(el.rangeTempMin.value), parseFloat(el.rangeTempMax.value) - 0.5);
+        el.rangeTempMin.value = val;
+        el.inputTempMin.value = val;
+        updateThresholdEditorVisuals();
+    });
+    el.rangeTempMax?.addEventListener('input', () => {
+        const val = Math.max(parseFloat(el.rangeTempMax.value), parseFloat(el.rangeTempMin.value) + 0.5);
+        el.rangeTempMax.value = val;
+        el.inputTempMax.value = val;
+        updateThresholdEditorVisuals();
+    });
+
+    [el.inputMoistureMin, el.inputMoistureMax, el.inputTempMin, el.inputTempMax].forEach((inp) => {
+        inp?.addEventListener('input', updateThresholdEditorVisuals);
+    });
+
+    el.resetThresholdsBtn?.addEventListener('click', () => {
+        el.inputMoistureMin.value = 60;
+        el.inputMoistureMax.value = 70;
+        el.inputTempMin.value = 27;
+        el.inputTempMax.value = 33;
+        updateThresholdEditorVisuals();
+        setThresholdStatus('Defaults loaded — click Apply & Sync to save.', false);
+    });
+}
+
 // Threshold Sync
 function applyThresholdsUI(cfg) {
     thresholds = { ...thresholds, ...cfg };
@@ -400,6 +543,7 @@ function applyThresholdsUI(cfg) {
     el.inputMoistureMax.value = thresholds.moisture_max;
     el.inputTempMin.value = thresholds.temp_min;
     el.inputTempMax.value = thresholds.temp_max;
+    updateThresholdEditorVisuals();
 
     el.activeProfileLabel.textContent = `${thresholds.moisture_min}–${thresholds.moisture_max}% • ${thresholds.temp_min}–${thresholds.temp_max}°C`;
 
@@ -694,6 +838,7 @@ function updateMoisture(value, fromPlayback = false) {
     updateMoistureAtmosphere(el.moistureCard, clamped, lastPumpState, thresholds.moisture_min, thresholds.moisture_max);
     updateMoisturePeaks(clamped);
     evaluateMoistureZone(clamped);
+    updateScaleLivePin('moisture', clamped);
 
     if (!fromPlayback) {
         moistureSamples.push({ t: Date.now(), v: clamped });
@@ -748,6 +893,7 @@ function updateTemperature(value, fromPlayback = false) {
     updateTempAtmosphere(el.temperatureCard, clamped, lastHeaterState, thresholds.temp_min, thresholds.temp_max);
     updateTempPeaks(clamped);
     evaluateTempZone(clamped);
+    updateScaleLivePin('temperature', clamped);
 
     if (!fromPlayback) {
         tempSamples.push({ t: Date.now(), v: clamped });
@@ -1065,6 +1211,12 @@ function setConnectionStatus(connected) {
         el.connectionText.textContent = 'Disconnected';
         runWakeDiagnostic();
     }
+    if (el.splashConnDot) el.splashConnDot.classList.toggle('connected', connected);
+    if (el.splashConnText && el.splashActions?.style.display !== 'none') {
+        el.splashConnText.textContent = connected
+            ? 'Link Ready • Awaiting Sensor Packets'
+            : 'Hardware Telemetry Offline';
+    }
 }
 
 function connectWebSocket() {
@@ -1182,6 +1334,10 @@ document.addEventListener('DOMContentLoaded', () => {
     initGaugeScales();
     updateGaugeThresholdGeometry(thresholds);
     updateEnvelopeTargetBox(thresholds);
+    initInteractiveZoneScales(openSettingsDrawer);
+    bindThresholdBandControls();
+    updateThresholdEditorVisuals();
+    initMoistureRain();
     hydrateCachedTelemetry();
 
     bindEnvelopeTooltip(() => ({
@@ -1207,6 +1363,12 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // Keyboard Shortcuts (T: Theme, R: Replay, L: Logs, F: Focus Mode, Esc: Exit)
     document.addEventListener('keydown', (e) => {
+        if (!el.loadingOverlay.classList.contains('hidden')) {
+            if (e.key === 'Escape' && el.splashActions?.style.display !== 'none') {
+                el.skipSplashBtn?.click();
+            }
+            return;
+        }
         if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
         const k = e.key.toLowerCase();
         if (k === 't') el.themeToggle?.click();
@@ -1229,7 +1391,22 @@ document.addEventListener('DOMContentLoaded', () => {
     setInterval(updateTimestampDisplay, 5000);
     setInterval(refreshRuntimes, 1000);
 
-    setTimeout(() => {
+    let splashDismissed = false;
+    let isStartingHardware = false;
+    let hardwareAttempts = 0;
+    let lastHardwareAttemptMs = null;
+
+    function formatElapsedWait(ms) {
+        const totalSec = Math.max(1, Math.round(ms / 1000));
+        if (totalSec < 60) return `${totalSec}s`;
+        const m = Math.floor(totalSec / 60);
+        const s = totalSec % 60;
+        return `${m}m ${String(s).padStart(2, '0')}s`;
+    }
+
+    function enterDashboard() {
+        if (splashDismissed) return;
+        splashDismissed = true;
         el.loadingOverlay.classList.add('hidden');
         playDashboardEntrance();
         setTimeout(() => {
@@ -1238,5 +1415,109 @@ document.addEventListener('DOMContentLoaded', () => {
                 runWakeDiagnostic();
             }
         }, 350);
-    }, 300);
+    }
+
+    async function checkHardwareSending() {
+        if (hasLiveMoisture || hasLiveTemp) return true;
+        try {
+            const res = await fetch('/api/logs?limit=1');
+            if (!res.ok) return false;
+            const data = await res.json();
+            const vals = data.current_values || {};
+            const hasValues = (vals.moisture && vals.moisture !== '--') || (vals.temperature && vals.temperature !== '--');
+            const freshMqtt = data.last_mqtt_at ? ((Date.now() - new Date(data.last_mqtt_at).getTime()) / 1000) <= 45 : false;
+            return Boolean(data.mqtt_connected && hasValues && freshMqtt);
+        } catch (_) {
+            return false;
+        }
+    }
+
+    function setSplashFeedback(msg, tone = 'info') {
+        if (!el.splashFeedback || !el.splashStatusMsg) return;
+        if (!msg) {
+            el.splashFeedback.hidden = true;
+            el.splashStatusMsg.textContent = '';
+            return;
+        }
+        el.splashFeedback.hidden = false;
+        el.splashFeedback.classList.toggle('is-warn', tone === 'warn');
+        if (el.splashFeedbackIcon) {
+            el.splashFeedbackIcon.className = tone === 'warn'
+                ? 'ph-bold ph-warning-circle'
+                : 'ph-bold ph-info';
+        }
+        el.splashStatusMsg.textContent = msg;
+    }
+
+    function showSplashPrompt() {
+        if (splashDismissed) return;
+        if (el.splashSpinner) el.splashSpinner.style.display = 'none';
+        if (el.splashActions) el.splashActions.style.display = 'flex';
+        if (el.splashConnDot) el.splashConnDot.classList.toggle('connected', isConnected);
+        if (el.splashConnText) {
+            el.splashConnText.textContent = isConnected
+                ? 'Link Ready • Awaiting Sensor Packets'
+                : 'Hardware Telemetry Offline';
+        }
+        setTimeout(() => el.startHardwareBtn?.focus(), 40);
+    }
+
+    el.startHardwareBtn?.addEventListener('click', async () => {
+        if (isStartingHardware) {
+            setSplashFeedback('Be patient — the message will be received, the mail pigeons are working round the clock.', 'info');
+            return;
+        }
+
+        isStartingHardware = true;
+        el.startHardwareBtn.classList.add('is-loading');
+        el.startHardwareBtn.setAttribute('aria-busy', 'true');
+        if (el.startHardwareLabel) el.startHardwareLabel.textContent = 'Checking Hardware…';
+
+        if (hardwareAttempts >= 1 && lastHardwareAttemptMs) {
+            const elapsedStr = formatElapsedWait(Date.now() - lastHardwareAttemptMs);
+            setSplashFeedback(`Oh, you again? Ok, let's see if they are back after ${elapsedStr}...`, 'info');
+        } else {
+            setSplashFeedback('Signaling hardware to wake up…', 'info');
+        }
+
+        hardwareAttempts++;
+        lastHardwareAttemptMs = Date.now();
+
+        if (!isConnected) {
+            connectWebSocket();
+        }
+
+        await new Promise((resolve) => setTimeout(resolve, 2600));
+        const active = await checkHardwareSending();
+
+        isStartingHardware = false;
+        el.startHardwareBtn.classList.remove('is-loading');
+        el.startHardwareBtn.setAttribute('aria-busy', 'false');
+
+        if (active || hasLiveMoisture || hasLiveTemp) {
+            setSplashFeedback('Hardware online — opening dashboard.', 'info');
+            enterDashboard();
+        } else {
+            if (el.startHardwareLabel) el.startHardwareLabel.textContent = 'Start Hardware';
+            setSplashFeedback("Uh oh, seems the hardware started the weekend early. Try again later — maybe they'll be back.", 'warn');
+        }
+    });
+
+    el.skipSplashBtn?.addEventListener('click', () => {
+        if (el.skipSplashBtn) el.skipSplashBtn.disabled = true;
+        if (el.startHardwareBtn) el.startHardwareBtn.disabled = true;
+        setSplashFeedback('Someone is in a hurry 🤭', 'info');
+        setTimeout(() => {
+            enterDashboard();
+        }, 900);
+    });
+
+    setTimeout(async () => {
+        const active = await checkHardwareSending();
+        if (active || hasLiveMoisture || hasLiveTemp) {
+            enterDashboard();
+        } else {
+            showSplashPrompt();
+        }
+    }, 850);
 });

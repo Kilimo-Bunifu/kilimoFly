@@ -95,9 +95,88 @@ export function toggleThemeWithWipe(triggerEl, applyThemeFn) {
     }
 }
 
-export function updateMoistureAtmosphere() {}
+export function updateMoistureAtmosphere(cardEl, clamped, pumpState, minT, maxT) {
+    if (!cardEl) return;
+    cardEl.classList.remove('rain-light', 'rain-steady', 'rain-heavy');
+    if (pumpState === 'ON' || clamped > maxT) {
+        cardEl.classList.add('rain-heavy');
+    } else if (clamped >= minT) {
+        cardEl.classList.add('rain-steady');
+    } else {
+        cardEl.classList.add('rain-light');
+    }
+}
 
-export function updateTempAtmosphere() {}
+export function updateTempAtmosphere(cardEl, clamped, heaterState, minT, maxT) {
+    if (!cardEl) return;
+    cardEl.classList.remove('flame-cool', 'flame-optimal', 'flame-hot');
+    if (heaterState === 'ON' || clamped > maxT) {
+        cardEl.classList.add('flame-hot');
+    } else if (clamped >= minT) {
+        cardEl.classList.add('flame-optimal');
+    } else {
+        cardEl.classList.add('flame-cool');
+    }
+}
+
+export function initMoistureRain() {
+    const card = document.getElementById('moistureCard');
+    const shadowsContainer = document.getElementById('moistureRainShadows');
+    const dropsContainer = document.getElementById('moistureRainDrops');
+    if (!card || !shadowsContainer || !dropsContainer) return;
+
+    const updateRainTravel = () => {
+        card.style.setProperty('--rain-travel', `${card.clientHeight || 420}px`);
+    };
+    updateRainTravel();
+    if (typeof ResizeObserver !== 'undefined') {
+        new ResizeObserver(updateRainTravel).observe(card);
+    } else {
+        window.addEventListener('resize', updateRainTravel);
+    }
+
+    const dropCount = 90;
+    const shadowFrag = document.createDocumentFragment();
+    const dropFrag = document.createDocumentFragment();
+
+    for (let i = 0; i < dropCount; i++) {
+        const x = Math.random();
+        const y = Math.random();
+        const dropSize = 3 + Math.floor(Math.random() * 12) + 1;
+        const dropTime = 5 + Math.floor(Math.random() * 24) + 1;
+        const dropWidth = dropSize;
+        const dropStretch = (3 * dropSize) / dropTime;
+        const dropDuration = (Math.random() * 50) + 1;
+        const dropDelay = -(Math.random() * dropDuration);
+        const dropHeight = dropWidth + dropStretch;
+
+        const drop = document.createElement('div');
+        drop.className = 'rain-drop';
+        drop.style.left = `${(x * 100).toFixed(2)}%`;
+        drop.style.top = `${(y * 100).toFixed(2)}%`;
+        drop.style.width = `${dropWidth}px`;
+        drop.style.height = `${dropHeight.toFixed(2)}px`;
+        drop.style.backgroundSize = `${dropWidth}px ${dropHeight.toFixed(2)}px`;
+        drop.style.backgroundPosition = `${(x * 100).toFixed(2)}% ${(y * 100).toFixed(2)}%`;
+        drop.style.animation = `${dropDuration.toFixed(2)}s streaking infinite linear`;
+        drop.style.animationDelay = `${dropDelay.toFixed(2)}s`;
+
+        const shadow = document.createElement('div');
+        shadow.className = 'rain-shadow';
+        shadow.style.left = `${(x * 100).toFixed(2)}%`;
+        shadow.style.top = `${(y * 100).toFixed(2)}%`;
+        shadow.style.width = `${Math.max(1, dropWidth - 4)}px`;
+        shadow.style.height = `${Math.max(2, dropHeight - 1).toFixed(2)}px`;
+        shadow.style.animation = `${dropDuration.toFixed(2)}s streaking infinite linear`;
+        shadow.style.animationDelay = `${dropDelay.toFixed(2)}s`;
+
+        shadowFrag.appendChild(shadow);
+        dropFrag.appendChild(drop);
+    }
+
+    shadowsContainer.appendChild(shadowFrag);
+    dropsContainer.appendChild(dropFrag);
+}
 
 export function triggerPillPop(pillEl) {
     if (!pillEl) return;

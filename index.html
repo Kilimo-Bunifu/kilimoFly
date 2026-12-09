@@ -16,11 +16,38 @@
    
 </head>
 <body>
-    <div class="loading-screen" id="loadingOverlay">
-        <div style="font-size:16px; font-weight:700; margin-bottom:12px; color:var(--text-heading);">
-            Kilimo Fly
+    <div class="loading-screen" id="loadingOverlay" role="dialog" aria-modal="true" aria-label="Kilimo Fly Hardware Activation">
+        <div class="splash-stage">
+            <div class="splash-brand">
+                <div class="brand-icon splash-icon">
+                    <i class="ph-bold ph-gauge"></i>
+                </div>
+                <h1>Kilimo <span>Fly</span></h1>
+            </div>
+
+            <div class="splash-conn-pill" id="splashConnPill">
+                <span class="live-dot" id="splashConnDot"></span>
+                <span id="splashConnText">Checking telemetry link…</span>
+            </div>
+
+            <div class="loading-spinner" id="splashSpinner"></div>
+
+            <div class="splash-actions" id="splashActions" style="display:none;">
+                <button type="button" class="splash-start-btn" id="startHardwareBtn" aria-busy="false">
+                    <span class="btn-spinner" id="splashBtnSpinner" aria-hidden="true"></span>
+                    <i class="ph-bold ph-power" id="startHardwareIcon"></i>
+                    <span id="startHardwareLabel">Start Hardware</span>
+                </button>
+                <div class="splash-feedback" id="splashFeedback" hidden aria-live="polite">
+                    <i class="ph-bold ph-info" id="splashFeedbackIcon" aria-hidden="true"></i>
+                    <p class="splash-status-msg" id="splashStatusMsg"></p>
+                </div>
+                <button type="button" class="splash-skip-btn" id="skipSplashBtn">
+                    <span>Skip to Dashboard</span>
+                    <i class="ph-bold ph-arrow-right" aria-hidden="true"></i>
+                </button>
+            </div>
         </div>
-        <div class="loading-spinner"></div>
     </div>
 
     <!-- Fluid, unboxed layout (Fits 100vh, natural breathing room, zero boxy outlines) -->
@@ -155,20 +182,21 @@
 
             <!-- Session Summary & 2D Operating Envelope Bento -->
             <div class="session-summary-card" id="sessionSummaryCard">
-                <div class="envelope-mini-wrap" id="envelopeWrap">
-                    <svg class="envelope-svg" id="envelopeSvg" viewBox="0 0 100 56" aria-label="2D Operating Envelope: Moisture 0-100% vs Temperature 20-40°C">
-                        <text x="13" y="9" class="envelope-axis-label" text-anchor="end">40°</text>
-                        <text x="13" y="43" class="envelope-axis-label" text-anchor="end">20°</text>
-                        <rect x="16" y="4" width="80" height="40" rx="5" class="envelope-bg" />
-                        <rect id="envelopeTargetBox" x="64" y="18" width="8" height="12" rx="1.5" class="envelope-target" />
+                <button type="button" class="envelope-mini-wrap" id="envelopeWrap" aria-label="Expand 2D Operating Envelope graph" title="Click to expand 2D Operating Envelope">
+                    <svg class="envelope-svg" id="envelopeSvg" viewBox="0 0 104 58" aria-hidden="true">
+                        <text x="17" y="9" class="envelope-axis-label" text-anchor="end">40°C</text>
+                        <text x="17" y="43" class="envelope-axis-label" text-anchor="end">20°C</text>
+                        <rect x="20" y="4" width="80" height="40" rx="5" class="envelope-bg" />
+                        <rect id="envelopeTargetBox" x="68" y="18" width="8" height="12" rx="1.5" class="envelope-target" />
                         <path id="envelopeTrail" class="envelope-trail" d="" />
                         <circle id="envelopeDot" cx="-10" cy="-10" r="3" class="envelope-dot" />
-                        <text x="16" y="54" class="envelope-axis-label" text-anchor="start">0%</text>
-                        <text x="56" y="54" class="envelope-axis-label" text-anchor="middle">M%</text>
-                        <text x="96" y="54" class="envelope-axis-label" text-anchor="end">100%</text>
+                        <text x="20" y="54" class="envelope-axis-label" text-anchor="start">0%</text>
+                        <text x="60" y="54" class="envelope-axis-label" text-anchor="middle">Moisture</text>
+                        <text x="100" y="54" class="envelope-axis-label" text-anchor="end">100%</text>
                     </svg>
+                    <span class="envelope-expand-hint" aria-hidden="true"><i class="ph-bold ph-arrows-out-simple"></i></span>
                     <div class="envelope-tooltip" id="envelopeTooltip"></div>
-                </div>
+                </button>
                 <div class="session-stat">
                     <span class="session-stat-label">Stability</span>
                     <span class="session-stat-val" id="sessionStability">--%</span>
@@ -187,17 +215,51 @@
         <!-- 3. Main Gauges Row -->
         <section class="gauges-row" id="gaugesRow">
             <!-- Gauge 1: Soil Moisture (260° Circular Dial) -->
-            <div class="gauge-card" id="moistureCard">
+            <div class="gauge-card moisture-rain-card" id="moistureCard">
+                <div class="rain-window-bg" aria-hidden="true">
+                    <div class="rain-blurred">
+                        <div class="rain-photo"></div>
+                    </div>
+                    <div class="rain-layer">
+                        <div class="rain-shadows" id="moistureRainShadows"></div>
+                        <div class="rain-drops" id="moistureRainDrops"></div>
+                    </div>
+                    <div class="rain-frosted"></div>
+                </div>
                 <div class="gauge-header">
                     <div class="gauge-header-title">
                         <h2>Soil Moisture</h2>
                         <p>Volumetric Content</p>
                     </div>
-                    <span class="status-pill" id="moistureZonePill">Waiting for data</span>
+                    <div class="gauge-header-actions">
+                        <button class="peak-reset-btn no-export" id="resetMoisturePeaks" title="Reset session min/max peaks" style="display:none;">
+                            <i class="ph-bold ph-arrows-counter-clockwise"></i>
+                            <span id="moisturePeakText">Peaks</span>
+                        </button>
+                        <span class="status-pill" id="moistureZonePill">Waiting for data</span>
+                    </div>
                 </div>
 
                 <div class="dial-stage">
-                    <svg class="dial-svg" viewBox="0 0 340 320" aria-label="Soil Moisture Gauge">
+                    <!-- Responsive Interactive Color Scale (Left on Desktop, Top Bar on Mobile) -->
+                    <div class="zone-scale-panel" id="moistureZoneScale" aria-label="Soil moisture color scale">
+                        <div class="zone-scale-track-wrap">
+                            <span class="zone-scale-bound top">100%</span>
+                            <div class="zone-scale-bar" role="group" aria-label="Moisture zones">
+                                <button type="button" class="zone-scale-seg dry" id="moistureSegBtnDry" data-zone="dry" data-arc="moistureArcDry" aria-pressed="false" title="Dry zone"></button>
+                                <button type="button" class="zone-scale-seg opt" id="moistureSegBtnOpt" data-zone="opt" data-arc="moistureArcOpt" aria-pressed="false" title="Optimal zone"></button>
+                                <button type="button" class="zone-scale-seg wet" id="moistureSegBtnWet" data-zone="wet" data-arc="moistureArcWet" aria-pressed="false" title="Wet zone"></button>
+                                <div class="zone-scale-pin" id="moistureScalePin" style="display:none;" aria-hidden="true"></div>
+                            </div>
+                            <span class="zone-scale-bound bottom">0%</span>
+                        </div>
+                        <button type="button" class="zone-scale-callout" id="moistureScaleInfo" title="Click a color to inspect, or click here to adjust thresholds">
+                            <span class="callout-dot" id="moistureScaleDot"></span>
+                            <span class="callout-text" id="moistureScaleText">Tap color</span>
+                        </button>
+                    </div>
+
+                    <svg class="dial-svg" id="moistureDialSvg" viewBox="0 0 340 320" aria-label="Soil Moisture Gauge">
                         <defs>
                             <filter id="needleShadow" x="-30%" y="-30%" width="160%" height="160%">
                                 <feDropShadow dx="0" dy="2" stdDeviation="2.5" flood-color="#000000" flood-opacity="0.35" />
@@ -234,11 +296,6 @@
                         <path id="moistureArcDry" d="M 81.90 243.92 A 115 115 0 0 1 220.41 66.64" class="arc-dry" />
                         <path id="moistureArcOpt" d="M 220.41 66.64 A 115 115 0 0 1 260.62 99.20" class="arc-optimal" />
                         <path id="moistureArcWet" d="M 260.62 99.20 A 115 115 0 0 1 258.10 243.92" class="arc-wet" />
-
-                        <!-- Colorblind-safe perimeter zone labels -->
-                        <text x="64" y="190" class="zone-perimeter-tag" text-anchor="middle">DRY</text>
-                        <text x="242" y="75" class="zone-perimeter-tag" text-anchor="middle">OPT</text>
-                        <text x="282" y="190" class="zone-perimeter-tag" text-anchor="middle">WET</text>
 
                         <!-- Precision Graduated Scale (50 intervals = every 2%) -->
                         <g id="moistureTicks"></g>
@@ -282,9 +339,11 @@
                         <!-- Specular Glass Reflection Overlay -->
                         <path d="M 60 115 A 132 132 0 0 1 268 88 Q 170 132 60 115 Z" fill="rgba(255,255,255,0.08)" class="dial-glass-glare" />
                     </svg>
+                </div>
 
-                    <!-- Digital readout (Avionics OLED inset) -->
-                    <div class="dial-readout moisture-pos">
+                <!-- Unified Digital Readout + Trend Dock -->
+                <div class="gauge-readout-deck">
+                    <div class="dial-readout" id="moistureReadout">
                         <div class="dial-num" id="moistureNumBox">
                             <span id="moistureValue">--</span><span class="unit">%</span>
                         </div>
@@ -293,56 +352,67 @@
                         </div>
                         <div class="dial-sub" id="moistureTargetLabel">TARGET 60 - 70%</div>
                     </div>
-                </div>
 
-                <!-- Sparkline & Rate-of-Change Strip -->
-                <div class="gauge-telemetry-strip">
-                    <div class="sparkline-wrap">
-                        <svg class="sparkline-svg" id="moistureSparkline" viewBox="0 0 110 26" aria-hidden="true">
-                            <path class="sparkline-area" id="moistureSparkArea" fill="#38BDF8" d=""></path>
-                            <path class="sparkline-path" id="moistureSparkPath" stroke="#38BDF8" d=""></path>
-                            <circle class="sparkline-hover-dot" id="moistureSparkHoverDot" cx="-10" cy="-10" r="2.5" fill="#38BDF8" />
-                        </svg>
-                        <div class="sparkline-tooltip" id="moistureSparkTooltip"></div>
+                    <div class="gauge-telemetry-strip">
+                        <div class="telemetry-strip-top">
+                            <span class="telemetry-strip-label">Recent Trend</span>
+                            <div class="telemetry-metrics-group">
+                                <span class="metric-chip steady" id="moistureRocChip">0.0%/m</span>
+                                <span class="metric-chip" id="moistureZoneTimeChip">Opt --%</span>
+                            </div>
+                        </div>
+                        <div class="sparkline-wrap">
+                            <svg class="sparkline-svg" id="moistureSparkline" viewBox="0 0 110 26" preserveAspectRatio="none" aria-hidden="true">
+                                <path class="sparkline-area" id="moistureSparkArea" fill="#38BDF8" d=""></path>
+                                <path class="sparkline-path" id="moistureSparkPath" stroke="#38BDF8" d=""></path>
+                                <circle class="sparkline-hover-dot" id="moistureSparkHoverDot" cx="-10" cy="-10" r="2.5" fill="#38BDF8" />
+                            </svg>
+                            <div class="sparkline-tooltip" id="moistureSparkTooltip"></div>
+                        </div>
                     </div>
-                    <div class="telemetry-metrics-group">
-                        <span class="metric-chip steady" id="moistureRocChip">0.0%/m</span>
-                        <span class="metric-chip" id="moistureZoneTimeChip">Opt --%</span>
-                    </div>
-                </div>
-
-                <div class="gauge-legend">
-                    <div class="legend-tag">
-                        <span class="dot" style="background: var(--zone-dry);"></span>
-                        <span id="moistureLegendDry">Dry &lt;60%</span>
-                    </div>
-                    <div class="legend-tag">
-                        <span class="dot" style="background: var(--zone-optimal);"></span>
-                        <span id="moistureLegendOpt">Optimal 60-70%</span>
-                    </div>
-                    <div class="legend-tag">
-                        <span class="dot" style="background: var(--zone-wet);"></span>
-                        <span id="moistureLegendWet">Wet &gt;70%</span>
-                    </div>
-                    <button class="peak-reset-btn no-export" id="resetMoisturePeaks" title="Reset session min/max peaks" style="display:none;">
-                        <i class="ph-bold ph-arrows-counter-clockwise"></i>
-                        <span id="moisturePeakText">Peaks</span>
-                    </button>
                 </div>
             </div>
 
             <!-- Gauge 2: Temperature (180° Semicircle Dome) -->
-            <div class="gauge-card" id="temperatureCard">
+            <div class="gauge-card temp-glass-card" id="temperatureCard">
+                <div class="temp-glass-backdrop" aria-hidden="true">
+                    <img src="assets/flame.png" class="temp-glass-flame" alt="">
+                </div>
+                <div class="temp-glass-surface" aria-hidden="true"></div>
                 <div class="gauge-header">
                     <div class="gauge-header-title">
                         <h2>Ambient Temperature</h2>
                         <p>Thermal Probe</p>
                     </div>
-                    <span class="status-pill" id="tempZonePill">Waiting for data</span>
+                    <div class="gauge-header-actions">
+                        <button class="peak-reset-btn no-export" id="resetTempPeaks" title="Reset session min/max peaks" style="display:none;">
+                            <i class="ph-bold ph-arrows-counter-clockwise"></i>
+                            <span id="tempPeakText">Peaks</span>
+                        </button>
+                        <span class="status-pill" id="tempZonePill">Waiting for data</span>
+                    </div>
                 </div>
 
                 <div class="dial-stage">
-                    <svg class="dial-svg" viewBox="0 0 340 260" aria-label="Temperature Gauge">
+                    <!-- Responsive Interactive Color Scale (Left on Desktop, Top Bar on Mobile) -->
+                    <div class="zone-scale-panel" id="tempZoneScale" aria-label="Temperature color scale">
+                        <div class="zone-scale-track-wrap">
+                            <span class="zone-scale-bound top">40°</span>
+                            <div class="zone-scale-bar" role="group" aria-label="Temperature zones">
+                                <button type="button" class="zone-scale-seg cold" id="tempSegBtnCold" data-zone="cold" data-arc="tempArcCold" aria-pressed="false" title="Cool zone"></button>
+                                <button type="button" class="zone-scale-seg opt" id="tempSegBtnOpt" data-zone="opt" data-arc="tempArcOpt" aria-pressed="false" title="Optimal zone"></button>
+                                <button type="button" class="zone-scale-seg hot" id="tempSegBtnHot" data-zone="hot" data-arc="tempArcHot" aria-pressed="false" title="Warm zone"></button>
+                                <div class="zone-scale-pin" id="tempScalePin" style="display:none;" aria-hidden="true"></div>
+                            </div>
+                            <span class="zone-scale-bound bottom">20°</span>
+                        </div>
+                        <button type="button" class="zone-scale-callout" id="tempScaleInfo" title="Click a color to inspect, or click here to adjust thresholds">
+                            <span class="callout-dot" id="tempScaleDot"></span>
+                            <span class="callout-text" id="tempScaleText">Tap color</span>
+                        </button>
+                    </div>
+
+                    <svg class="dial-svg" id="tempDialSvg" viewBox="0 0 340 260" aria-label="Temperature Gauge">
                         <!-- Semicircular Avionics Bezel & Recessed Dial -->
                         <path d="M 26.0 185.0 A 144 144 0 0 1 314.0 185.0 L 314.0 202.0 Q 314.0 208.0 308.0 208.0 L 32.0 208.0 Q 26.0 208.0 26.0 202.0 Z" class="bezel-outer" />
                         <path d="M 33.0 185.0 A 137 137 0 0 1 307.0 185.0 L 307.0 198.0 Q 307.0 202.0 303.0 202.0 L 37.0 202.0 Q 33.0 202.0 33.0 198.0 Z" class="dial-face" />
@@ -355,11 +425,6 @@
                         <path id="tempArcCold" d="M 55.0 185.0 A 115 115 0 0 1 117.79 82.53" class="arc-temp-cold" />
                         <path id="tempArcOpt" d="M 117.79 82.53 A 115 115 0 0 1 222.21 82.53" class="arc-temp-optimal" />
                         <path id="tempArcHot" d="M 222.21 82.53 A 115 115 0 0 1 285.0 185.0" class="arc-temp-hot" />
-
-                        <!-- Colorblind-safe perimeter zone labels -->
-                        <text x="68" y="132" class="zone-perimeter-tag" text-anchor="middle">COOL</text>
-                        <text x="170" y="75" class="zone-perimeter-tag" text-anchor="middle">OPT</text>
-                        <text x="272" y="132" class="zone-perimeter-tag" text-anchor="middle">HOT</text>
 
                         <!-- Precision Graduated Scale (40 intervals = every 0.5°C) -->
                         <g id="tempTicks"></g>
@@ -402,9 +467,11 @@
                         <!-- Specular Glass Reflection Overlay -->
                         <path d="M 48 165 A 130 130 0 0 1 255 92 Q 165 138 48 165 Z" fill="rgba(255,255,255,0.08)" class="dial-glass-glare" />
                     </svg>
+                </div>
 
-                    <!-- Digital readout (Avionics OLED inset) -->
-                    <div class="dial-readout temp-pos">
+                <!-- Unified Digital Readout + Trend Dock -->
+                <div class="gauge-readout-deck">
+                    <div class="dial-readout" id="tempReadout">
                         <div class="dial-num" id="tempNumBox">
                             <span id="temperatureValue">--</span><span class="unit">°C</span>
                         </div>
@@ -413,41 +480,24 @@
                         </div>
                         <div class="dial-sub" id="tempTargetLabel">TARGET 27 - 33°C</div>
                     </div>
-                </div>
 
-                <!-- Sparkline & Rate-of-Change Strip -->
-                <div class="gauge-telemetry-strip">
-                    <div class="sparkline-wrap">
-                        <svg class="sparkline-svg" id="tempSparkline" viewBox="0 0 110 26" aria-hidden="true">
-                            <path class="sparkline-area" id="tempSparkArea" fill="#F59E0B" d=""></path>
-                            <path class="sparkline-path" id="tempSparkPath" stroke="#F59E0B" d=""></path>
-                            <circle class="sparkline-hover-dot" id="tempSparkHoverDot" cx="-10" cy="-10" r="2.5" fill="#F59E0B" />
-                        </svg>
-                        <div class="sparkline-tooltip" id="tempSparkTooltip"></div>
+                    <div class="gauge-telemetry-strip">
+                        <div class="telemetry-strip-top">
+                            <span class="telemetry-strip-label">Recent Trend</span>
+                            <div class="telemetry-metrics-group">
+                                <span class="metric-chip steady" id="tempRocChip">0.0°/m</span>
+                                <span class="metric-chip" id="tempZoneTimeChip">Opt --%</span>
+                            </div>
+                        </div>
+                        <div class="sparkline-wrap">
+                            <svg class="sparkline-svg" id="tempSparkline" viewBox="0 0 110 26" preserveAspectRatio="none" aria-hidden="true">
+                                <path class="sparkline-area" id="tempSparkArea" fill="#F59E0B" d=""></path>
+                                <path class="sparkline-path" id="tempSparkPath" stroke="#F59E0B" d=""></path>
+                                <circle class="sparkline-hover-dot" id="tempSparkHoverDot" cx="-10" cy="-10" r="2.5" fill="#F59E0B" />
+                            </svg>
+                            <div class="sparkline-tooltip" id="tempSparkTooltip"></div>
+                        </div>
                     </div>
-                    <div class="telemetry-metrics-group">
-                        <span class="metric-chip steady" id="tempRocChip">0.0°/m</span>
-                        <span class="metric-chip" id="tempZoneTimeChip">Opt --%</span>
-                    </div>
-                </div>
-
-                <div class="gauge-legend">
-                    <div class="legend-tag">
-                        <span class="dot" style="background: var(--temp-cold);"></span>
-                        <span id="tempLegendCold">Cool &lt;27°</span>
-                    </div>
-                    <div class="legend-tag">
-                        <span class="dot" style="background: var(--temp-optimal);"></span>
-                        <span id="tempLegendOpt">Optimal 27-33°</span>
-                    </div>
-                    <div class="legend-tag">
-                        <span class="dot" style="background: var(--temp-hot);"></span>
-                        <span id="tempLegendHot">Warm &gt;33°</span>
-                    </div>
-                    <button class="peak-reset-btn no-export" id="resetTempPeaks" title="Reset session min/max peaks" style="display:none;">
-                        <i class="ph-bold ph-arrows-counter-clockwise"></i>
-                        <span id="tempPeakText">Peaks</span>
-                    </button>
                 </div>
             </div>
         </section>
@@ -472,27 +522,105 @@
     <!-- Target Thresholds Drawer -->
     <aside class="side-drawer" id="settingsDrawer" aria-label="Target Thresholds" role="dialog" aria-modal="true">
         <div class="drawer-header">
-            <h3>Target Thresholds</h3>
+            <div class="drawer-title-group">
+                <h3>Target Thresholds</h3>
+                <span class="drawer-subtitle">Optimal Operating Bands</span>
+            </div>
             <button class="btn-ghost" id="closeSettingsDrawer" aria-label="Close thresholds drawer" style="height:32px;padding:0 10px;">
                 <i class="ph-bold ph-x"></i>
             </button>
         </div>
         <div class="drawer-body">
-            <div class="threshold-field">
-                <label for="inputMoistureMin">Soil Moisture Target (% VWC)</label>
+            <!-- Soil Moisture Band Card -->
+            <div class="threshold-card" id="moistureThresholdCard">
+                <div class="threshold-card-head">
+                    <div class="threshold-card-title">
+                        <span class="threshold-icon moisture"><i class="ph-bold ph-drop"></i></span>
+                        <div>
+                            <div class="threshold-name">Soil Moisture</div>
+                            <div class="threshold-scale-hint">Range 0 – 100% VWC</div>
+                        </div>
+                    </div>
+                    <span class="threshold-band-pill" id="moistureBandPreview">60–70%</span>
+                </div>
+
+                <div class="band-visualizer">
+                    <div class="band-track" id="moistureBandTrack">
+                        <div class="band-seg dry" id="moistureSegDry"></div>
+                        <div class="band-seg opt" id="moistureSegOpt"></div>
+                        <div class="band-seg wet" id="moistureSegWet"></div>
+                        <div class="band-live-marker" id="moistureLiveMarker" title="Current reading" style="display:none;"></div>
+                    </div>
+                    <div class="band-sliders">
+                        <input type="range" class="band-range" id="rangeMoistureMin" min="0" max="99" step="1" value="60" aria-label="Minimum soil moisture slider">
+                        <input type="range" class="band-range" id="rangeMoistureMax" min="1" max="100" step="1" value="70" aria-label="Maximum soil moisture slider">
+                    </div>
+                    <div class="band-axis">
+                        <span>0%</span><span>25%</span><span>50%</span><span>75%</span><span>100%</span>
+                    </div>
+                </div>
+
                 <div class="threshold-row">
-                    <input type="number" class="threshold-input" id="inputMoistureMin" min="0" max="99" step="1" value="60" aria-label="Minimum soil moisture percentage">
-                    <input type="number" class="threshold-input" id="inputMoistureMax" min="1" max="100" step="1" value="70" aria-label="Maximum soil moisture percentage">
+                    <div class="threshold-input-box">
+                        <span class="input-prefix">MIN</span>
+                        <input type="number" class="threshold-input" id="inputMoistureMin" min="0" max="99" step="1" value="60" aria-label="Minimum soil moisture percentage">
+                        <span class="input-suffix">%</span>
+                    </div>
+                    <div class="threshold-input-box">
+                        <span class="input-prefix">MAX</span>
+                        <input type="number" class="threshold-input" id="inputMoistureMax" min="1" max="100" step="1" value="70" aria-label="Maximum soil moisture percentage">
+                        <span class="input-suffix">%</span>
+                    </div>
                 </div>
             </div>
-            <div class="threshold-field">
-                <label for="inputTempMin">Ambient Temperature Target (°C)</label>
+
+            <!-- Ambient Temperature Band Card -->
+            <div class="threshold-card" id="tempThresholdCard">
+                <div class="threshold-card-head">
+                    <div class="threshold-card-title">
+                        <span class="threshold-icon temp"><i class="ph-bold ph-thermometer"></i></span>
+                        <div>
+                            <div class="threshold-name">Ambient Temperature</div>
+                            <div class="threshold-scale-hint">Range 20 – 40°C</div>
+                        </div>
+                    </div>
+                    <span class="threshold-band-pill" id="tempBandPreview">27–33°C</span>
+                </div>
+
+                <div class="band-visualizer">
+                    <div class="band-track" id="tempBandTrack">
+                        <div class="band-seg cold" id="tempSegCold"></div>
+                        <div class="band-seg opt" id="tempSegOpt"></div>
+                        <div class="band-seg hot" id="tempSegHot"></div>
+                        <div class="band-live-marker" id="tempLiveMarker" title="Current reading" style="display:none;"></div>
+                    </div>
+                    <div class="band-sliders">
+                        <input type="range" class="band-range" id="rangeTempMin" min="20" max="39.5" step="0.5" value="27" aria-label="Minimum ambient temperature slider">
+                        <input type="range" class="band-range" id="rangeTempMax" min="20.5" max="40" step="0.5" value="33" aria-label="Maximum ambient temperature slider">
+                    </div>
+                    <div class="band-axis">
+                        <span>20°</span><span>25°</span><span>30°</span><span>35°</span><span>40°</span>
+                    </div>
+                </div>
+
                 <div class="threshold-row">
-                    <input type="number" class="threshold-input" id="inputTempMin" min="20" max="39" step="0.5" value="27" aria-label="Minimum ambient temperature">
-                    <input type="number" class="threshold-input" id="inputTempMax" min="21" max="40" step="0.5" value="33" aria-label="Maximum ambient temperature">
+                    <div class="threshold-input-box">
+                        <span class="input-prefix">MIN</span>
+                        <input type="number" class="threshold-input" id="inputTempMin" min="20" max="39.5" step="0.5" value="27" aria-label="Minimum ambient temperature">
+                        <span class="input-suffix">°C</span>
+                    </div>
+                    <div class="threshold-input-box">
+                        <span class="input-prefix">MAX</span>
+                        <input type="number" class="threshold-input" id="inputTempMax" min="20.5" max="40" step="0.5" value="33" aria-label="Maximum ambient temperature">
+                        <span class="input-suffix">°C</span>
+                    </div>
                 </div>
             </div>
-            <button class="btn-primary" id="saveThresholdsBtn">Apply &amp; Sync Thresholds</button>
+
+            <div class="threshold-actions">
+                <button class="btn-secondary" id="resetThresholdsBtn" type="button" title="Restore 60–70% and 27–33°C">Defaults</button>
+                <button class="btn-primary" id="saveThresholdsBtn" type="button">Apply &amp; Sync</button>
+            </div>
             <div id="thresholdStatusMsg" class="threshold-status" aria-live="polite"></div>
             <p class="threshold-note">Synced live across connected sessions; defaults restore on server restart.</p>
         </div>
@@ -522,6 +650,56 @@
         <div class="modal-actions">
             <button class="btn-secondary" id="cancelOverrideBtn">Cancel</button>
             <button class="btn-primary" id="confirmOverrideBtn">Confirm Override</button>
+        </div>
+    </div>
+
+    <!-- Expanded 2D Operating Envelope Modal -->
+    <div class="modal-card modal-envelope" id="envelopeModal" role="dialog" aria-modal="true" aria-labelledby="envelopeModalTitle">
+        <div class="modal-header-row">
+            <div class="drawer-title-group">
+                <h3 id="envelopeModalTitle" style="font-size:16px;font-weight:800;color:var(--text-heading);">2D Operating Envelope</h3>
+                <span class="drawer-subtitle" id="envelopeModalSubtitle">Moisture % VWC vs Ambient Temperature °C</span>
+            </div>
+            <button class="btn-ghost" id="closeEnvelopeModal" aria-label="Close operating envelope graph" style="height:32px;padding:0 10px;">
+                <i class="ph-bold ph-x"></i>
+            </button>
+        </div>
+        <div class="envelope-large-wrap">
+            <svg class="envelope-large-svg" id="envelopeLargeSvg" viewBox="0 0 400 242" aria-label="Expanded 2D Operating Envelope">
+                <rect x="58" y="14" width="320" height="176" rx="8" class="envelope-bg" />
+                <!-- Grid lines -->
+                <g class="envelope-grid">
+                    <line x1="138" y1="14" x2="138" y2="190" />
+                    <line x1="218" y1="14" x2="218" y2="190" />
+                    <line x1="298" y1="14" x2="298" y2="190" />
+                    <line x1="58" y1="58" x2="378" y2="58" />
+                    <line x1="58" y1="102" x2="378" y2="102" />
+                    <line x1="58" y1="146" x2="378" y2="146" />
+                </g>
+                <!-- Target Operating Band -->
+                <rect id="envelopeLargeTargetBox" x="250" y="75" width="32" height="53" rx="3" class="envelope-target" />
+                <!-- Trail & Live Point -->
+                <path id="envelopeLargeTrail" class="envelope-trail" d="" />
+                <circle id="envelopeLargeDot" cx="-20" cy="-20" r="5" class="envelope-dot" />
+                <!-- Y-axis title & ticks (Ambient Temperature) -->
+                <text x="14" y="102" class="envelope-large-axis-title" text-anchor="middle" transform="rotate(-90 14 102)">Ambient Temp (°C)</text>
+                <text x="51" y="18" class="envelope-large-axis" text-anchor="end">40°C</text>
+                <text x="51" y="62" class="envelope-large-axis" text-anchor="end">35°</text>
+                <text x="51" y="106" class="envelope-large-axis" text-anchor="end">30°</text>
+                <text x="51" y="150" class="envelope-large-axis" text-anchor="end">25°</text>
+                <text x="51" y="192" class="envelope-large-axis" text-anchor="end">20°C</text>
+                <!-- X-axis ticks & title (Soil Moisture) -->
+                <text x="58" y="208" class="envelope-large-axis" text-anchor="start">0%</text>
+                <text x="138" y="208" class="envelope-large-axis" text-anchor="middle">25%</text>
+                <text x="218" y="208" class="envelope-large-axis" text-anchor="middle">50%</text>
+                <text x="298" y="208" class="envelope-large-axis" text-anchor="middle">75%</text>
+                <text x="378" y="208" class="envelope-large-axis" text-anchor="end">100%</text>
+                <text x="218" y="230" class="envelope-large-axis-title" text-anchor="middle">Soil Moisture (% VWC)</text>
+            </svg>
+        </div>
+        <div class="envelope-modal-footer">
+            <span class="envelope-live-pill" id="envelopeModalReadout">Waiting for live data</span>
+            <span class="envelope-target-pill" id="envelopeModalTarget">Target: 60–70% • 27–33°C</span>
         </div>
     </div>
 
