@@ -3,6 +3,7 @@ import json
 import logging
 import os
 import random
+import ssl
 from collections import deque
 from datetime import datetime
 from pathlib import Path
@@ -37,12 +38,18 @@ _load_env_file(BASE_DIR / '.env')
 
 PORT = int(os.environ.get('PORT', 8765))
 
-AIO_USERNAME = os.environ.get('AIO_USERNAME', 'ironman_arcreactor')
-AIO_KEY = os.environ.get('AIO_KEY', '')
-MQTT_SERVER = os.environ.get('MQTT_SERVER', 'io.adafruit.com')
-MQTT_PORT = int(os.environ.get('MQTT_PORT', 1883))
-MQTT_CLIENT_ID = str(random.randint(10000, 999999))
+MQTT_HOST = os.environ.get(
+    'MQTT_HOST', 'e9be05c903b04cb8b46fbe4ce3b93efd.s1.eu.hivemq.cloud'
+)
+# Ignore an old Adafruit-only MQTT_PORT setting when MQTT_HOST has not yet
+# been migrated. A custom port is honored whenever a host is configured.
+MQTT_PORT = int(os.environ.get('MQTT_PORT', 8883)) if os.environ.get('MQTT_HOST') else 8883
+MQTT_USERNAME = os.environ.get('MQTT_USERNAME', '')
+MQTT_PASSWORD = os.environ.get('MQTT_PASSWORD', '')
+MQTT_CLIENT_ID = os.environ.get('MQTT_CLIENT_ID', f'kilimofly-api-{random.randint(10000, 999999)}')
 MQTT_KEEPALIVE_S = int(os.environ.get('MQTT_KEEPALIVE_S', 60))
+MQTT_TLS_ENABLED = os.environ.get('MQTT_TLS_ENABLED', 'true').lower() in ('1', 'true', 'yes', 'on')
+MQTT_TOPIC_PREFIX = os.environ.get('MQTT_TOPIC_PREFIX', 'kilimofly').strip('/')
 
 AFRICASTALKING_API_KEY = os.environ.get('AFRICASTALKING_API_KEY', '')
 AFRICASTALKING_USERNAME = os.environ.get('AFRICASTALKING_USERNAME', '')
@@ -55,11 +62,17 @@ if AFRICASTALKING_API_KEY and AFRICASTALKING_USERNAME:
     except Exception as e:
         logger.warning(f'Failed to initialize Africa Talking: {e}')
 
-MOISTURE_TOPIC = f'{AIO_USERNAME}/feeds/kilimofly-moisture'
-TEMPERATURE_TOPIC = f'{AIO_USERNAME}/feeds/home-temperature'
-ALERTS_TOPIC = f'{AIO_USERNAME}/feeds/space-state'
-PUMP_TOPIC = f'{AIO_USERNAME}/feeds/kilimofly-pump'
-HEATER_TOPIC = f'{AIO_USERNAME}/feeds/kilimofly-heater'
+def _topic(name: str) -> str:
+    return f'{MQTT_TOPIC_PREFIX}/{name}' if MQTT_TOPIC_PREFIX else name
+
+
+# These topics are used for both subscriptions and actuator commands. Set the
+# individual variables when an existing device uses a different topic layout.
+MOISTURE_TOPIC = os.environ.get('MQTT_MOISTURE_TOPIC', _topic('moisture'))
+TEMPERATURE_TOPIC = os.environ.get('MQTT_TEMPERATURE_TOPIC', _topic('temperature'))
+ALERTS_TOPIC = os.environ.get('MQTT_ALERTS_TOPIC', _topic('alerts'))
+PUMP_TOPIC = os.environ.get('MQTT_PUMP_TOPIC', _topic('pump'))
+HEATER_TOPIC = os.environ.get('MQTT_HEATER_TOPIC', _topic('heater'))
 
 MQTT_TOPICS = {
     MOISTURE_TOPIC: 'moisture',
@@ -99,8 +112,12 @@ main_loop: asyncio.AbstractEventLoop = None
 
 
 def get_mqtt_client() -> mqtt_client.Client:
-    client = mqtt_client.Client(MQTT_CLIENT_ID)
-    client.username_pw_set(AIO_USERNAME, AIO_KEY)
+    client = mqtt_client.Client(client_id=MQTT_CLIENT_ID)
+    if MQTT_USERNAME:
+        client.username_pw_set(MQTT_USERNAME, MQTT_PASSWORD)
+    if MQTT_TLS_ENABLED:
+        # HiveMQ Cloud accepts encrypted MQTT connections on port 8883.
+        client.tls_set_context(ssl.create_default_context())
     client.on_connect = on_mqtt_connect
     client.on_message = on_mqtt_message
     return client
@@ -110,7 +127,7 @@ def on_mqtt_connect(client, userdata, flags, rc):
     if rc == 0:
         logger.info('Connected to MQTT broker')
         for topic in MQTT_TOPICS.keys():
-            client.subscribe(topic)
+            client.subscribe(topic, qos=1)
             logger.info(f'Subscribed to {topic}')
     else:
         logger.error(f'MQTT connection failed with code {rc}')
@@ -299,7 +316,7 @@ async def actuator_handler(request: web.Request) -> web.Response:
     published = False
     if mqtt_client_instance and mqtt_client_instance.is_connected():
         try:
-            info = mqtt_client_instance.publish(topic, state)
+            info = mqtt_client_instance.publish(topic, state, qos=1)
             published = info.rc == mqtt_client.MQTT_ERR_SUCCESS
         except Exception as e:
             logger.error(f'Failed to publish actuator command: {e}')
@@ -376,13 +393,15 @@ async def on_startup(app: web.Application):
     global main_loop, mqtt_client_instance
     main_loop = asyncio.get_running_loop()
 
-    if not AIO_KEY:
-        logger.warning('AIO_KEY is not set; MQTT broker authentication may fail')
+    if not MQTT_USERNAME or not MQTT_PASSWORD:
+        logger.warning('MQTT_USERNAME or MQTT_PASSWORD is not set; HiveMQ authentication will fail')
 
     mqtt_client_instance = get_mqtt_client()
     try:
-        logger.info('Connecting to MQTT broker...')
-        mqtt_client_instance.connect(MQTT_SERVER, MQTT_PORT, MQTT_KEEPALIVE_S)
+        logger.info(f'Connecting to MQTT broker at {MQTT_HOST}:{MQTT_PORT}...')
+        # Asynchronous connection lets Paho automatically retry after a
+        # transient DNS/network failure without blocking the aiohttp startup.
+        mqtt_client_instance.connect_async(MQTT_HOST, MQTT_PORT, MQTT_KEEPALIVE_S)
         mqtt_client_instance.loop_start()
     except Exception as e:
         logger.error(f'Failed to connect to MQTT broker: {e}')

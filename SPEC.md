@@ -146,7 +146,7 @@
 ### Core Features
 
 1. **Real-time MQTT Subscription**
-   - Connect to Adafruit IO MQTT broker
+   - Connect to the HiveMQ Cloud MQTT broker over TLS
    - Subscribe to all 5 topics
    - Update UI instantly on new data
    - Reconnect automatically on disconnect

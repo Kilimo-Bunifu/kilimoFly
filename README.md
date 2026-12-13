@@ -1,6 +1,6 @@
 # Kilimo Fly
 
-Kilimo Fly is a telemetry dashboard and backend service designed for agricultural environment monitoring. The system collects readings from hardware sensors connected to a microcontroller, ingests data through Adafruit IO over MQTT, broadcasts updates to web clients through WebSockets, and sends SMS notifications when monitored metrics cross defined limits.
+Kilimo Fly is a telemetry dashboard and backend service designed for agricultural environment monitoring. The system collects readings from hardware sensors connected to a microcontroller, ingests data through HiveMQ Cloud over secure MQTT, broadcasts updates to web clients through WebSockets, and sends SMS notifications when monitored metrics cross defined limits.
 
 ---
 
@@ -8,7 +8,7 @@ Kilimo Fly is a telemetry dashboard and backend service designed for agricultura
 
 Data moves through four main stages:
 
-1. **Edge Sensing**: A microcontroller (such as a Raspberry Pi Pico W) reads analog and digital sensors for soil moisture and temperature, then publishes values to Adafruit IO MQTT feeds.
+1. **Edge Sensing**: A microcontroller (such as a Raspberry Pi Pico W) reads analog and digital sensors for soil moisture and temperature, then publishes values to HiveMQ Cloud MQTT topics.
 2. **Backend Broker and Dispatcher**: The Python service in `api/main.py` subscribes to the MQTT topics, keeps the latest sensor states in memory, evaluates threshold-values, and manages WebSocket connections to web clients.
 3. **Web Dashboard**: The browser interface in `index.html` connects to the `/ws` endpoint, receiving state updates and animating instrument dials in real time.
 4. **SMS Dispatch**: When telemetry values exceed safety limits, the backend connects to the Africa's Talking API to deliver text alerts to configured phone-number-values.
@@ -52,8 +52,12 @@ Set the configuration values inside `.env`:
 AFRICASTALKING_API_KEY=api-key-value
 AFRICASTALKING_USERNAME=username-value
 AFRICASTALKING_PHONE=phone-number-value
-AIO_USERNAME=aio-username-value
-AIO_KEY=aio-key-value
+MQTT_HOST=e9be05c903b04cb8b46fbe4ce3b93efd.s1.eu.hivemq.cloud
+MQTT_PORT=8883
+MQTT_USERNAME=hivemq-username-value
+MQTT_PASSWORD=hivemq-password-value
+MQTT_TLS_ENABLED=true
+MQTT_TOPIC_PREFIX=kilimofly
 PORT=8765
 ```
 
@@ -62,8 +66,11 @@ PORT=8765
 - `AFRICASTALKING_API_KEY`: API key issued by Africa's Talking for SMS delivery.
 - `AFRICASTALKING_USERNAME`: Account identifier on Africa's Talking (for example, `sandbox` or a production username-value).
 - `AFRICASTALKING_PHONE`: Target phone-number-value in international format (e.g. `+254700000000`).
-- `AIO_USERNAME`: Adafruit IO username-value associated with MQTT feeds. Defaults to `ironman_arcreactor` if omitted.
-- `AIO_KEY`: Adafruit IO active key for MQTT authentication.
+- `MQTT_HOST`: HiveMQ Cloud MQTT hostname. Defaults to the supplied broker hostname.
+- `MQTT_PORT`: HiveMQ Cloud TLS MQTT port. Defaults to `8883`.
+- `MQTT_USERNAME` / `MQTT_PASSWORD`: MQTT credentials created in the HiveMQ Cloud console. The broker ID is not a credential.
+- `MQTT_TLS_ENABLED`: Keeps the broker connection encrypted; leave this as `true` for HiveMQ Cloud.
+- `MQTT_TOPIC_PREFIX`: Topic namespace, defaulting to `kilimofly`. Individual `MQTT_*_TOPIC` variables can override each telemetry or actuator topic.
 - `PORT`: TCP port-value for the Python backend. Defaults to `8765`.
 
 ### Alert Thresholds
@@ -143,15 +150,15 @@ docker-compose down
 
 ## MQTT Telemetry Specification
 
-The backend listens to five feed channels on Adafruit IO:
+The backend subscribes to five HiveMQ Cloud topics and publishes actuator commands back to the corresponding pump and heater topics. By default, the topic prefix is `kilimofly`:
 
-| Feed Path | Metric | Expected Format | Nominal Range |
+| MQTT Topic | Metric | Expected Format | Nominal Range |
 |---|---|---|---|
-| `[username-value]/feeds/kilimofly-moisture` | Soil Moisture | Numeric float string | 0.0 to 100.0% |
-| `[username-value]/feeds/home-temperature` | Ambient Temperature | Numeric float string | 20.0 to 40.0 °C |
-| `[username-value]/feeds/space-state` | System Status | String | `OK`, `LOW MOISTURE`, `HIGH MOISTURE`, `LOW TEMP`, `HIGH TEMP` |
-| `[username-value]/feeds/kilimofly-pump` | Irrigation Pump | String | `ON` or `OFF` |
-| `[username-value]/feeds/kilimofly-heater` | Thermal Heater | String | `ON` or `OFF` |
+| `kilimofly/moisture` | Soil Moisture | Numeric float string | 0.0 to 100.0% |
+| `kilimofly/temperature` | Ambient Temperature | Numeric float string | 20.0 to 40.0 °C |
+| `kilimofly/alerts` | System Status | String | `OK`, `LOW MOISTURE`, `HIGH MOISTURE`, `LOW TEMP`, `HIGH TEMP` |
+| `kilimofly/pump` | Irrigation Pump command/state | String | `ON` or `OFF` |
+| `kilimofly/heater` | Thermal Heater command/state | String | `ON` or `OFF` |
 
 ---
 
