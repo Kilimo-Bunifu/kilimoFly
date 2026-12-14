@@ -3,6 +3,7 @@ import json
 import logging
 import os
 import random
+import re
 import ssl
 from collections import deque
 from datetime import datetime
@@ -70,6 +71,9 @@ TEMPERATURE_TOPIC = os.environ.get('MQTT_TEMPERATURE_TOPIC', _topic('temperature
 ALERTS_TOPIC = os.environ.get('MQTT_ALERTS_TOPIC', _topic('alerts'))
 PUMP_TOPIC = os.environ.get('MQTT_PUMP_TOPIC', _topic('pump'))
 HEATER_TOPIC = os.environ.get('MQTT_HEATER_TOPIC', _topic('heater'))
+START_COMMAND_TOPIC = os.environ.get('MQTT_START_COMMAND_TOPIC', _topic('cmd'))
+START_STATUS_TOPIC = os.environ.get('MQTT_START_STATUS_TOPIC', _topic('status'))
+START_STATUS_TIMEOUT_S = 15
 
 MQTT_TOPICS = {
     MOISTURE_TOPIC: 'moisture',
@@ -106,6 +110,8 @@ incident_logs: Deque[Dict[str, object]] = deque(maxlen=200)
 websocket_connections: Set[web.WebSocketResponse] = set()
 mqtt_client_instance = None
 main_loop: asyncio.AbstractEventLoop = None
+startup_status_waiters = set()
+startup_command_lock = None
 
 
 def get_mqtt_client() -> mqtt_client.Client:
@@ -126,6 +132,8 @@ def on_mqtt_connect(client, userdata, flags, rc):
         for topic in MQTT_TOPICS.keys():
             client.subscribe(topic, qos=1)
             logger.info(f'Subscribed to {topic}')
+        client.subscribe(START_STATUS_TOPIC, qos=1)
+        logger.info(f'Subscribed to {START_STATUS_TOPIC}')
     else:
         logger.error(f'MQTT connection failed with code {rc}')
 
@@ -136,7 +144,16 @@ def on_mqtt_message(client, userdata, msg):
         topic = msg.topic
         value = msg.payload.decode('utf-8').strip()
 
-        if topic in MQTT_TOPICS:
+        if topic == START_STATUS_TOPIC:
+            logger.info(f'MQTT [startup status] ({topic}): {value}')
+            if not msg.retain and main_loop and not main_loop.is_closed():
+                def resolve_startup_status():
+                    for waiter in tuple(startup_status_waiters):
+                        if not waiter.done():
+                            waiter.set_result(value)
+
+                main_loop.call_soon_threadsafe(resolve_startup_status)
+        elif topic in MQTT_TOPICS:
             feed_name = MQTT_TOPICS[topic]
             timestamp = datetime.now().isoformat()
             last_mqtt_at = timestamp
@@ -334,6 +351,73 @@ async def actuator_handler(request: web.Request) -> web.Response:
     return web.json_response({'status': 'ok', 'actuator': target, 'state': state, 'timestamp': timestamp})
 
 
+def _status_reports_error(status: str) -> bool:
+    try:
+        parsed = json.loads(status)
+    except json.JSONDecodeError:
+        parsed = None
+
+    if isinstance(parsed, dict):
+        error = parsed.get('error')
+        if isinstance(error, str) and error.strip().lower() in ('false', 'none', 'null', 'no error'):
+            error = None
+        if error not in (None, False, '', 0):
+            return True
+        return any(
+            isinstance(parsed.get(field), str) and _status_reports_error(parsed[field])
+            for field in ('status', 'message')
+        )
+
+    normalized = parsed.strip().lower() if isinstance(parsed, str) else status.strip().lower()
+    normalized = re.sub(r'\b(no|without)\s+(error|errors|failed|failure|failures)\b', '', normalized)
+    return bool(re.search(r'\b(error|failed|failure)\b', normalized))
+
+
+async def start_hardware_handler(request: web.Request) -> web.Response:
+    if not mqtt_client_instance or not mqtt_client_instance.is_connected():
+        return web.json_response({
+            'status': 'unavailable',
+            'message': 'MQTT broker not connected; startup command was not sent.',
+        }, status=503)
+
+    async with startup_command_lock:
+        loop = asyncio.get_running_loop()
+        status_waiter = loop.create_future()
+        startup_status_waiters.add(status_waiter)
+        try:
+            info = mqtt_client_instance.publish(
+                START_COMMAND_TOPIC, 'run.', qos=1, retain=False,
+            )
+            if info.rc != mqtt_client.MQTT_ERR_SUCCESS:
+                return web.json_response({
+                    'status': 'unavailable',
+                    'message': 'Failed to send the hardware startup command.',
+                }, status=503)
+
+            try:
+                status = await asyncio.wait_for(status_waiter, timeout=START_STATUS_TIMEOUT_S)
+            except asyncio.TimeoutError:
+                return web.json_response({
+                    'status': 'timeout',
+                    'message': 'No startup status response received from hardware.',
+                }, status=504)
+        except Exception as e:
+            logger.error(f'Failed to start hardware: {e}')
+            return web.json_response({
+                'status': 'unavailable',
+                'message': 'Failed to communicate with hardware.',
+            }, status=503)
+        finally:
+            startup_status_waiters.discard(status_waiter)
+
+    if _status_reports_error(status):
+        return web.json_response({
+            'status': 'error',
+            'message': status,
+        }, status=502)
+    return web.json_response({'status': 'ok', 'message': status})
+
+
 async def manifest_handler(request: web.Request) -> web.Response:
     path = BASE_DIR / 'manifest.json'
     if path.exists():
@@ -387,8 +471,9 @@ async def websocket_handler(request: web.Request) -> web.WebSocketResponse:
 
 
 async def on_startup(app: web.Application):
-    global main_loop, mqtt_client_instance
+    global main_loop, mqtt_client_instance, startup_command_lock
     main_loop = asyncio.get_running_loop()
+    startup_command_lock = asyncio.Lock()
 
     if not MQTT_USERNAME or not MQTT_PASSWORD:
         logger.warning('MQTT_USERNAME or MQTT_PASSWORD is not set; HiveMQ authentication will fail')
@@ -433,6 +518,7 @@ def create_app() -> web.Application:
     app.router.add_post('/api/config', config_handler)
     app.router.add_get('/api/incidents', incidents_handler)
     app.router.add_post('/api/actuator', actuator_handler)
+    app.router.add_post('/api/hardware/start', start_hardware_handler)
     app.router.add_get('/ws', websocket_handler)
 
     scripts_dir = BASE_DIR / 'scripts'

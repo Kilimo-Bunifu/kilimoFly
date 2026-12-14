@@ -1471,7 +1471,7 @@ document.addEventListener('DOMContentLoaded', () => {
         isStartingHardware = true;
         el.startHardwareBtn.classList.add('is-loading');
         el.startHardwareBtn.setAttribute('aria-busy', 'true');
-        if (el.startHardwareLabel) el.startHardwareLabel.textContent = 'Checking Hardware…';
+        if (el.startHardwareLabel) el.startHardwareLabel.textContent = 'Starting Hardware…';
 
         if (hardwareAttempts >= 1 && lastHardwareAttemptMs) {
             const elapsedStr = formatElapsedWait(Date.now() - lastHardwareAttemptMs);
@@ -1487,19 +1487,21 @@ document.addEventListener('DOMContentLoaded', () => {
             connectWebSocket();
         }
 
-        await new Promise((resolve) => setTimeout(resolve, 2600));
-        const active = await checkHardwareSending();
-
-        isStartingHardware = false;
-        el.startHardwareBtn.classList.remove('is-loading');
-        el.startHardwareBtn.setAttribute('aria-busy', 'false');
-
-        if (active || hasLiveMoisture || hasLiveTemp) {
+        try {
+            const response = await fetch('/api/hardware/start', { method: 'POST' });
+            const result = await response.json();
+            if (!response.ok || result.status !== 'ok') {
+                throw new Error(result.message || 'Hardware startup was not confirmed.');
+            }
             setSplashFeedback('Hardware online — opening dashboard.', 'info');
             enterDashboard();
-        } else {
+        } catch (error) {
             if (el.startHardwareLabel) el.startHardwareLabel.textContent = 'Start Hardware';
-            setSplashFeedback("Uh oh, seems the hardware started the weekend early. Try again later — maybe they'll be back.", 'warn');
+            setSplashFeedback(`Hardware startup failed: ${error.message}`, 'warn');
+        } finally {
+            isStartingHardware = false;
+            el.startHardwareBtn.classList.remove('is-loading');
+            el.startHardwareBtn.setAttribute('aria-busy', 'false');
         }
     });
 

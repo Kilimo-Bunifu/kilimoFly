@@ -148,7 +148,7 @@ docker-compose down
 
 ## MQTT Telemetry Specification
 
-The backend subscribes to five HiveMQ Cloud topics and publishes actuator commands back to the corresponding pump and heater topics. By default, the topic prefix is `kilimofly`:
+The backend subscribes to the telemetry topics and `kilimofly/status`, and publishes actuator commands back to the corresponding pump and heater topics. By default, the topic prefix is `kilimofly`:
 
 | MQTT Topic | Metric | Expected Format | Nominal Range |
 |---|---|---|---|
@@ -157,6 +157,10 @@ The backend subscribes to five HiveMQ Cloud topics and publishes actuator comman
 | `kilimofly/alerts` | System Status | String | `OK`, `LOW MOISTURE`, `HIGH MOISTURE`, `LOW TEMP`, `HIGH TEMP` |
 | `kilimofly/pump` | Irrigation Pump command/state | String | `ON` or `OFF` |
 | `kilimofly/heater` | Thermal Heater command/state | String | `ON` or `OFF` |
+| `kilimofly/cmd` | Hardware startup command | String | `run.` (published without MQTT retain) |
+| `kilimofly/status` | Hardware startup response | String or JSON | Return an error in the payload to reject startup |
+
+When **Start Hardware** is clicked, the backend publishes `run.` and waits up to 15 seconds for a fresh, non-retained status response. A response containing `error`, `failed`, or `failure` keeps the activation screen open and displays the response; otherwise, the dashboard opens. The command and status topics can be overridden with `MQTT_START_COMMAND_TOPIC` and `MQTT_START_STATUS_TOPIC`.
 
 ---
 
