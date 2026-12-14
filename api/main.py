@@ -386,7 +386,7 @@ async def start_hardware_handler(request: web.Request) -> web.Response:
         startup_status_waiters.add(status_waiter)
         try:
             info = mqtt_client_instance.publish(
-                START_COMMAND_TOPIC, 'run.', qos=0, retain=False,
+                START_COMMAND_TOPIC, 'run', qos=0, retain=False,
             )
             if info.rc != mqtt_client.MQTT_ERR_SUCCESS:
                 return web.json_response({
