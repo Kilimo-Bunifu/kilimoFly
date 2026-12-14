@@ -8,7 +8,7 @@ import ssl
 from collections import deque
 from datetime import datetime
 from pathlib import Path
-from typing import Deque, Dict, Set
+from typing import Deque, Dict, Set, Tuple
 
 from aiohttp import web
 from paho.mqtt import client as mqtt_client
@@ -71,9 +71,12 @@ TEMPERATURE_TOPIC = os.environ.get('MQTT_TEMPERATURE_TOPIC', _topic('temperature
 ALERTS_TOPIC = os.environ.get('MQTT_ALERTS_TOPIC', _topic('alerts'))
 PUMP_TOPIC = os.environ.get('MQTT_PUMP_TOPIC', _topic('pump'))
 HEATER_TOPIC = os.environ.get('MQTT_HEATER_TOPIC', _topic('heater'))
+PUMP_COMMAND_TOPIC = os.environ.get('MQTT_PUMP_COMMAND_TOPIC', _topic('pump/cmd'))
+HEATER_COMMAND_TOPIC = os.environ.get('MQTT_HEATER_COMMAND_TOPIC', _topic('heater/cmd'))
 START_COMMAND_TOPIC = os.environ.get('MQTT_START_COMMAND_TOPIC', _topic('cmd'))
 START_STATUS_TOPIC = os.environ.get('MQTT_START_STATUS_TOPIC', _topic('status'))
 START_STATUS_TIMEOUT_S = 15
+ACTUATOR_CONFIRM_TIMEOUT_S = 5
 
 MQTT_TOPICS = {
     MOISTURE_TOPIC: 'moisture',
@@ -112,6 +115,11 @@ mqtt_client_instance = None
 main_loop: asyncio.AbstractEventLoop = None
 startup_status_waiters = set()
 startup_command_lock = None
+actuator_status_waiters: Dict[str, Set[Tuple[str, asyncio.Future]]] = {
+    'pump': set(),
+    'heater': set(),
+}
+actuator_command_locks: Dict[str, asyncio.Lock] = {}
 
 
 def get_mqtt_client() -> mqtt_client.Client:
@@ -174,11 +182,26 @@ def on_mqtt_message(client, userdata, msg):
 
             broadcast_to_websockets(message)
 
+            if (
+                feed_name in actuator_status_waiters
+                and not msg.retain
+                and main_loop
+                and not main_loop.is_closed()
+            ):
+                main_loop.call_soon_threadsafe(_resolve_actuator_status, feed_name, value)
+
             if feed_name == 'alerts':
                 handle_alert_change(value, timestamp)
 
     except Exception as e:
         logger.error(f'Error processing MQTT message: {e}')
+
+
+def _resolve_actuator_status(target: str, value: str) -> None:
+    normalized = value.strip().upper()
+    for expected, waiter in tuple(actuator_status_waiters[target]):
+        if expected == normalized and not waiter.done():
+            waiter.set_result(value)
 
 
 def handle_alert_change(new_alert: str, timestamp: str = ''):
@@ -326,28 +349,42 @@ async def actuator_handler(request: web.Request) -> web.Response:
     if target not in ('pump', 'heater') or state not in ('ON', 'OFF'):
         return web.json_response({'error': 'Invalid actuator or state'}, status=400)
 
-    topic = PUMP_TOPIC if target == 'pump' else HEATER_TOPIC
-    published = False
-    if mqtt_client_instance and mqtt_client_instance.is_connected():
-        try:
-            info = mqtt_client_instance.publish(topic, state, qos=1)
-            published = info.rc == mqtt_client.MQTT_ERR_SUCCESS
-        except Exception as e:
-            logger.error(f'Failed to publish actuator command: {e}')
-
-    if not published:
+    topic = PUMP_COMMAND_TOPIC if target == 'pump' else HEATER_COMMAND_TOPIC
+    if not mqtt_client_instance or not mqtt_client_instance.is_connected():
         return web.json_response({
             'status': 'unavailable',
             'message': 'MQTT broker not connected; command not dispatched to hardware.',
         }, status=503)
 
+    async with actuator_command_locks[target]:
+        waiter = asyncio.get_running_loop().create_future()
+        pending_status = (state, waiter)
+        actuator_status_waiters[target].add(pending_status)
+        try:
+            info = mqtt_client_instance.publish(topic, state, qos=1, retain=False)
+            if info.rc != mqtt_client.MQTT_ERR_SUCCESS:
+                return web.json_response({
+                    'status': 'unavailable',
+                    'message': 'Failed to publish actuator command.',
+                }, status=503)
+
+            try:
+                await asyncio.wait_for(waiter, timeout=ACTUATOR_CONFIRM_TIMEOUT_S)
+            except asyncio.TimeoutError:
+                return web.json_response({
+                    'status': 'timeout',
+                    'message': f'Hardware did not confirm the {target} {state} command.',
+                }, status=504)
+        except Exception as e:
+            logger.error(f'Failed to publish actuator command: {e}')
+            return web.json_response({
+                'status': 'unavailable',
+                'message': 'Failed to communicate with hardware.',
+            }, status=503)
+        finally:
+            actuator_status_waiters[target].discard(pending_status)
+
     timestamp = datetime.now().isoformat()
-    current_values[target] = state
-    broadcast_to_websockets(json.dumps({
-        'topic': target,
-        'value': state,
-        'timestamp': timestamp,
-    }))
     return web.json_response({'status': 'ok', 'actuator': target, 'state': state, 'timestamp': timestamp})
 
 
@@ -471,9 +508,13 @@ async def websocket_handler(request: web.Request) -> web.WebSocketResponse:
 
 
 async def on_startup(app: web.Application):
-    global main_loop, mqtt_client_instance, startup_command_lock
+    global main_loop, mqtt_client_instance, startup_command_lock, actuator_command_locks
     main_loop = asyncio.get_running_loop()
     startup_command_lock = asyncio.Lock()
+    actuator_command_locks = {
+        'pump': asyncio.Lock(),
+        'heater': asyncio.Lock(),
+    }
 
     if not MQTT_USERNAME or not MQTT_PASSWORD:
         logger.warning('MQTT_USERNAME or MQTT_PASSWORD is not set; HiveMQ authentication will fail')

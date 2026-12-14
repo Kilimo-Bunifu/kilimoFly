@@ -148,19 +148,25 @@ docker-compose down
 
 ## MQTT Telemetry Specification
 
-The backend subscribes to the telemetry topics and `kilimofly/status`, and publishes actuator commands back to the corresponding pump and heater topics. By default, the topic prefix is `kilimofly`:
+The backend subscribes to the telemetry/state topics and `kilimofly/status`. It publishes actuator commands to separate command topics. By default, the topic prefix is `kilimofly`:
 
 | MQTT Topic | Metric | Expected Format | Nominal Range |
 |---|---|---|---|
 | `kilimofly/moisture` | Soil Moisture | Numeric float string | 0.0 to 100.0% |
 | `kilimofly/temperature` | Ambient Temperature | Numeric float string | 20.0 to 40.0 °C |
 | `kilimofly/alerts` | System Status | String | `OK`, `LOW MOISTURE`, `HIGH MOISTURE`, `LOW TEMP`, `HIGH TEMP` |
-| `kilimofly/pump` | Irrigation Pump command/state | String | `ON` or `OFF` |
-| `kilimofly/heater` | Thermal Heater command/state | String | `ON` or `OFF` |
+| `kilimofly/pump` | Irrigation Pump state (Pico -> dashboard) | String | `ON` or `OFF` |
+| `kilimofly/heater` | Thermal Heater state (Pico -> dashboard) | String | `ON` or `OFF` |
+| `kilimofly/pump/cmd` | Irrigation Pump command (dashboard -> Pico) | String | `ON` or `OFF`, non-retained |
+| `kilimofly/heater/cmd` | Thermal Heater command (dashboard -> Pico) | String | `ON` or `OFF`, non-retained |
 | `kilimofly/cmd` | Hardware startup command | String | `run` (published without MQTT retain) |
 | `kilimofly/status` | Hardware startup response | String or JSON | Return an error in the payload to reject startup |
 
-When **Start Hardware** is clicked, the backend publishes `run` and waits up to 15 seconds for a fresh, non-retained status response. A response containing `error`, `failed`, or `failure` keeps the activation screen open and displays the response; otherwise, the dashboard opens. The command and status topics can be overridden with `MQTT_START_COMMAND_TOPIC` and `MQTT_START_STATUS_TOPIC`.
+Pump/heater command requests are confirmed only after the Pico publishes the resulting state on the corresponding state topic. Manual pump ON is capped at 15 seconds; heater ON is capped at 90 seconds. Manual commands are ignored while the automatic correction run is active. The command topics can be overridden with `MQTT_PUMP_COMMAND_TOPIC` and `MQTT_HEATER_COMMAND_TOPIC`.
+
+To install the updated controller, copy `api/firmware.py` to the Pico as `main.py` and reboot it. Keep the existing `kilimowifi.py`, `sh1107.py`, and `umqtt.simple` dependencies installed on the device.
+
+When **Start Hardware** is clicked, the backend publishes `run` and waits up to 15 seconds for a fresh, non-retained status response. A response containing `error`, `failed`, or `failure` keeps the activation screen open and displays the response; otherwise, the dashboard opens. The startup command and status topics can be overridden with `MQTT_START_COMMAND_TOPIC` and `MQTT_START_STATUS_TOPIC`.
 
 ---
 

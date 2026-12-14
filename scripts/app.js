@@ -601,12 +601,13 @@ function openOverrideModal(target) {
     const next = current === 'ON' ? 'OFF' : 'ON';
     pendingOverride = { actuator: target, state: next };
     const label = target === 'pump' ? 'Water Pump' : 'Canopy Heater';
+    const maxOnTime = target === 'pump' ? '15 seconds' : '90 seconds';
     el.overrideModalTitle.textContent = `${label} Override`;
     if (el.overrideTransitionPill) {
         el.overrideTransitionPill.textContent = `${current} → ${next}`;
         el.overrideTransitionPill.className = `override-transition ${next === 'ON' ? 'to-on' : 'to-off'}`;
     }
-    el.overrideModalDesc.textContent = `Publish manual command to switch ${label} from ${current} to ${next}? Hardware controller automation may resume on the next sensor cycle.`;
+    el.overrideModalDesc.textContent = `Publish manual command to switch ${label} from ${current} to ${next}? ON is automatically limited to ${maxOnTime}. Automatic correction may also change it during a run.`;
     el.overrideStatusMsg.style.display = 'none';
     const prevFocus = document.activeElement;
     closeAllDrawers();
