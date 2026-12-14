@@ -1879,7 +1879,7 @@
             background: #0B0705;
             box-shadow: 0 12px 32px -4px rgba(15, 7, 3, 0.45);
         }
-        .temp-glass-card:hover { box-shadow: 0 16px 40px -4px rgba(235, 95, 20, 0.25); }
+        .temp-glass-card:hover { box-shadow: 0 16px 40px -4px rgba(235, 95, 20, 0.12); }
         .temp-glass-card .gauge-header-title h2 { color: #FFF4E6; }
         .temp-glass-card .status-pill { background: hsla(0, 0%, 100%, 0.14); color: rgba(255, 255, 255, 0.92); backdrop-filter: blur(4px); }
         .temp-glass-card .status-pill.cold { background: hsla(199, 95%, 60%, 0.28); color: #E0F2FE; }
@@ -1903,15 +1903,15 @@
             left: -6%;
             object-fit: cover;
             object-position: center 65%;
-            opacity: 0.92;
-            filter: blur(10px);
+            opacity: 0.58;
+            filter: blur(16px);
             transform-origin: center bottom;
             animation: flameFlicker 3.2s ease-in-out infinite alternate;
         }
         @keyframes flameFlicker {
-            0% { transform: scale(1) translateY(0); filter: blur(10px) brightness(0.95) saturate(1.05); }
-            50% { transform: scale(1.03, 1.05) translateY(-2px); filter: blur(10px) brightness(1.08) saturate(1.15); }
-            100% { transform: scale(1.01, 0.99) translateY(1px); filter: blur(10px) brightness(0.98) saturate(1.08); }
+            0% { transform: scale(1) translateY(0); filter: blur(16px) brightness(0.88) saturate(0.9); }
+            50% { transform: scale(1.02, 1.03) translateY(-1px); filter: blur(16px) brightness(0.96) saturate(1); }
+            100% { transform: scale(1.01, 0.99) translateY(1px); filter: blur(16px) brightness(0.9) saturate(0.94); }
         }
         .temp-glass-surface {
             position: absolute;
@@ -1948,9 +1948,9 @@
         .moisture-rain-card.rain-steady .rain-layer { opacity: 0.85; transition: opacity 0.6s ease; }
         .moisture-rain-card.rain-heavy .rain-layer { opacity: 1; transition: opacity 0.6s ease; }
         .moisture-rain-card.rain-heavy .rain-frosted { opacity: 0.22; transition: opacity 0.6s ease; }
-        .temp-glass-card.flame-cool .temp-glass-flame { opacity: 0.52; transition: opacity 0.6s ease; }
-        .temp-glass-card.flame-optimal .temp-glass-flame { opacity: 0.85; transition: opacity 0.6s ease; }
-        .temp-glass-card.flame-hot .temp-glass-flame { opacity: 1; transition: opacity 0.6s ease; }
+        .temp-glass-card.flame-cool .temp-glass-flame { opacity: 0.32; transition: opacity 0.6s ease; }
+        .temp-glass-card.flame-optimal .temp-glass-flame { opacity: 0.48; transition: opacity 0.6s ease; }
+        .temp-glass-card.flame-hot .temp-glass-flame { opacity: 0.68; transition: opacity 0.6s ease; }
 
         .gauge-card.zone-optimal-glow {
             border-color: rgba(45, 106, 79, 0.32);

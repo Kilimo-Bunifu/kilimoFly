@@ -41,8 +41,7 @@ PORT = int(os.environ.get('PORT', 8765))
 MQTT_HOST = os.environ.get(
     'MQTT_HOST', 'e9be05c903b04cb8b46fbe4ce3b93efd.s1.eu.hivemq.cloud'
 )
-# Ignore an old Adafruit-only MQTT_PORT setting when MQTT_HOST has not yet
-# been migrated. A custom port is honored whenever a host is configured.
+
 MQTT_PORT = int(os.environ.get('MQTT_PORT', 8883)) if os.environ.get('MQTT_HOST') else 8883
 MQTT_USERNAME = os.environ.get('MQTT_USERNAME', '')
 MQTT_PASSWORD = os.environ.get('MQTT_PASSWORD', '')
@@ -66,8 +65,6 @@ def _topic(name: str) -> str:
     return f'{MQTT_TOPIC_PREFIX}/{name}' if MQTT_TOPIC_PREFIX else name
 
 
-# These topics are used for both subscriptions and actuator commands. Set the
-# individual variables when an existing device uses a different topic layout.
 MOISTURE_TOPIC = os.environ.get('MQTT_MOISTURE_TOPIC', _topic('moisture'))
 TEMPERATURE_TOPIC = os.environ.get('MQTT_TEMPERATURE_TOPIC', _topic('temperature'))
 ALERTS_TOPIC = os.environ.get('MQTT_ALERTS_TOPIC', _topic('alerts'))
@@ -116,7 +113,7 @@ def get_mqtt_client() -> mqtt_client.Client:
     if MQTT_USERNAME:
         client.username_pw_set(MQTT_USERNAME, MQTT_PASSWORD)
     if MQTT_TLS_ENABLED:
-        # HiveMQ Cloud accepts encrypted MQTT connections on port 8883.
+
         client.tls_set_context(ssl.create_default_context())
     client.on_connect = on_mqtt_connect
     client.on_message = on_mqtt_message
