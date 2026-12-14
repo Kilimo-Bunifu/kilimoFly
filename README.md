@@ -21,8 +21,6 @@ Data moves through four main stages:
 kilimoFly/
 ├── api/
 │   └── main.py          # Python aiohttp server, MQTT client, WebSocket handler
-├── css/
-│   └── style.css        # Dashboard stylesheet alias
 ├── scripts/
 │   └── script.js        # Dashboard state management and animations
 ├── style/
