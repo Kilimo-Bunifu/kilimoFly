@@ -167,6 +167,9 @@ const el = {
     splashFeedbackIcon: document.getElementById('splashFeedbackIcon'),
     splashStatusMsg: document.getElementById('splashStatusMsg'),
     skipSplashBtn: document.getElementById('skipSplashBtn'),
+    dashboardStartHardwareBtn: document.getElementById('dashboardStartHardwareBtn'),
+    dashboardStartHardwareLabel: document.getElementById('dashboardStartHardwareLabel'),
+    dashboardStartHardwareStatus: document.getElementById('dashboardStartHardwareStatus'),
     dashboard: document.getElementById('dashboard'),
     exportWatermark: document.getElementById('exportWatermark'),
 
@@ -1394,6 +1397,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     let splashDismissed = false;
     let isStartingHardware = false;
+    let isDashboardStartingHardware = false;
     let hardwareAttempts = 0;
     let lastHardwareAttemptMs = null;
 
@@ -1503,6 +1507,53 @@ document.addEventListener('DOMContentLoaded', () => {
             isStartingHardware = false;
             el.startHardwareBtn.classList.remove('is-loading');
             el.startHardwareBtn.setAttribute('aria-busy', 'false');
+        }
+    });
+
+    el.dashboardStartHardwareBtn?.addEventListener('click', async () => {
+        if (isDashboardStartingHardware) return;
+
+        isDashboardStartingHardware = true;
+        const button = el.dashboardStartHardwareBtn;
+        const label = el.dashboardStartHardwareLabel;
+        button.disabled = true;
+        button.classList.remove('is-error', 'is-success');
+        button.classList.add('is-loading');
+        button.setAttribute('aria-busy', 'true');
+        if (label) label.textContent = 'Starting…';
+        if (el.dashboardStartHardwareStatus) {
+            el.dashboardStartHardwareStatus.textContent = 'Sending run to kilimofly slash cmd.';
+        }
+
+        try {
+            const response = await fetch('/api/hardware/start', { method: 'POST' });
+            const result = await response.json();
+            if (!response.ok || result.status !== 'ok') {
+                throw new Error(result.message || 'Hardware startup was not confirmed.');
+            }
+
+            button.classList.add('is-success');
+            if (label) label.textContent = 'Hardware Started';
+            if (el.dashboardStartHardwareStatus) {
+                el.dashboardStartHardwareStatus.textContent = 'Hardware startup confirmed.';
+            }
+            window.setTimeout(() => {
+                if (!isDashboardStartingHardware) {
+                    button.classList.remove('is-success');
+                    if (label) label.textContent = 'Start Hardware';
+                }
+            }, 2500);
+        } catch (error) {
+            button.classList.add('is-error');
+            if (label) label.textContent = 'Retry Hardware';
+            if (el.dashboardStartHardwareStatus) {
+                el.dashboardStartHardwareStatus.textContent = `Hardware startup failed: ${error.message}`;
+            }
+        } finally {
+            isDashboardStartingHardware = false;
+            button.disabled = false;
+            button.classList.remove('is-loading');
+            button.setAttribute('aria-busy', 'false');
         }
     });
 

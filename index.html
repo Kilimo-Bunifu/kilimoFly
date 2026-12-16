@@ -68,6 +68,12 @@
                     <span class="live-dot" id="connectionDot"></span>
                     <span id="connectionText" aria-live="polite">Connecting</span>
                 </div>
+                <button type="button" class="hardware-start-btn no-export" id="dashboardStartHardwareBtn" aria-busy="false" title="Send run to kilimofly/cmd">
+                    <span class="btn-spinner" aria-hidden="true"></span>
+                    <i class="ph-bold ph-power" aria-hidden="true"></i>
+                    <span id="dashboardStartHardwareLabel">Start Hardware</span>
+                </button>
+                <span class="sr-only" id="dashboardStartHardwareStatus" aria-live="polite"></span>
                 <button class="btn-ghost no-export" id="incidentsToggle" title="Important system logs (L)">
                     <i class="ph-bold ph-list-bullets"></i>
                     <span>Logs</span>
